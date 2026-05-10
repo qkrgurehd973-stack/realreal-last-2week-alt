@@ -1,0 +1,3400 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>알트코인 스캐너</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0d1117; color: #e6edf3; font-family: 'Segoe UI', -apple-system, sans-serif; font-size: 13px; }
+
+/* ── 헤더 ── */
+.header { background: #161b22; border-bottom: 1px solid #30363d; padding: 6px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.header h1 { font-size: 15px; font-weight: 700; color: #58a6ff; white-space: nowrap; }
+.meta { color: #8b949e; font-size: 11px; white-space: nowrap; }
+.header-ticker { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.hdr-price { font-size: 12px; white-space: nowrap; }
+.hdr-price .hp-sym { color: #8b949e; font-size: 10px; margin-right: 2px; }
+.hdr-price .hp-val { font-weight: 700; color: #e6edf3; }
+.hdr-price .hp-chg { font-size: 10px; margin-left: 3px; }
+
+/* ── 탭 바 ── */
+.tab-bar { background: #161b22; border-bottom: 1px solid #30363d; display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tab-bar::-webkit-scrollbar { display: none; }
+.tab-btn { background: none; border: none; color: #8b949e; padding: 10px 16px; font-size: 13px; cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; transition: all .2s; }
+.tab-btn:hover { color: #e6edf3; }
+.tab-btn.active { color: #58a6ff; border-bottom-color: #58a6ff; font-weight: 600; }
+.tab-btn .badge { background: #21262d; border-radius: 10px; padding: 1px 6px; font-size: 10px; margin-left: 4px; }
+
+/* ── 메인 영역 ── */
+.app-body { height: calc(100vh - 96px); overflow: hidden; position: relative; }
+.tab-panel { display: none; height: 100%; overflow-y: auto; padding: 14px; }
+.tab-panel.active { display: block; }
+
+/* ── 모바일: 사이드바 토글 ── */
+.sidebar-toggle { display: none; position: fixed; bottom: 16px; right: 16px; z-index: 100; background: #58a6ff; color: #0d1117; border: none; border-radius: 50%; width: 48px; height: 48px; font-size: 20px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+
+/* ── 데스크탑 레이아웃 ── */
+.split-layout { display: flex; height: 100%; }
+.split-main { flex: 1; overflow-y: auto; padding: 14px; min-width: 0; }
+.sidebar { width: 260px; background: #161b22; border-left: 1px solid #30363d; overflow-y: auto; padding: 12px; flex-shrink: 0; transition: width .25s, padding .25s, opacity .25s; }
+.sidebar.desktop-folded { width: 0; padding: 0; opacity: 0; overflow: hidden; border-left: none; }
+.sidebar-fold-wrap { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sidebar-fold-btn { background: #21262d; border: 1px solid #30363d; color: #8b949e; border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.sidebar-fold-btn:hover { color: #e6edf3; }
+.sidebar-unfold-btn { display: none; position: absolute; right: 0; top: 50%; transform: translateY(-50%); background: #21262d; border: 1px solid #30363d; color: #8b949e; border-radius: 4px 0 0 4px; padding: 8px 4px; font-size: 11px; cursor: pointer; writing-mode: vertical-rl; z-index: 10; }
+.sidebar-unfold-btn:hover { color: #e6edf3; }
+
+@media (max-width: 768px) {
+  .header h1 { font-size: 13px; }
+  .tab-btn { padding: 8px 12px; font-size: 12px; }
+  .app-body { height: calc(100vh - 80px); }
+  .sidebar { position: fixed; top: 0; right: -280px; width: 280px; height: 100vh; z-index: 200; transition: right .3s; border-left: 1px solid #30363d; }
+  .sidebar.open { right: 0; }
+  .sidebar-toggle { display: block; }
+  .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 199; }
+  .sidebar-overlay.open { display: block; }
+  .cards { grid-template-columns: 1fr !important; }
+  .overview-grid { grid-template-columns: 1fr 1fr !important; }
+  .top5-section { grid-template-columns: 1fr !important; }
+}
+
+/* ── 메인탭: 가격 카드 ── */
+.price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.price-card { background: linear-gradient(135deg, #161b22 0%, #1c2128 100%); border: 1px solid #30363d; border-radius: 10px; padding: 14px 16px; transition: border-color .2s; }
+.price-card:hover { border-color: #58a6ff44; }
+.price-card .pc-label { color: #8b949e; font-size: 11px; margin-bottom: 4px; font-weight: 500; letter-spacing: 0.3px; }
+.price-card .pc-value { font-size: 20px; font-weight: 700; }
+.price-card .pc-change { font-size: 12px; margin-top: 3px; font-weight: 500; }
+.price-card.btc-card { border-color: #f7931a44; }
+.price-card.btc-card .pc-value { font-size: 24px; color: #f7931a; }
+.price-card.eth-card { border-color: #627eea44; }
+.price-card.eth-card .pc-value { color: #627eea; }
+
+/* ── 시장 요약 바 (맨 위 한줄) ── */
+.market-summary-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.msb-chip { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 14px; display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 90px; }
+.msb-chip .msb-label { color: #8b949e; font-size: 10px; margin-bottom: 2px; white-space: nowrap; }
+.msb-chip .msb-value { font-size: 16px; font-weight: 700; }
+.msb-chip .msb-sub { font-size: 10px; margin-top: 1px; }
+
+/* ── 도미넌스 바 (레거시, 숨김) ── */
+.dom-grid { display: none; }
+.dom-card { display: none; }
+
+/* ── 알트시즌/토탈 (레거시, 숨김) ── */
+.market-row { display: none; }
+.ov-card { display: none; }
+
+/* ── 레이더 미니카드 ── */
+.radar-mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 4px; }
+@media (max-width: 768px) { .radar-mini-grid { grid-template-columns: 1fr; } }
+.radar-mini-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: border-color .2s; }
+.radar-mini-card:hover { border-color: #58a6ff; }
+
+/* ── 스캔 개요 칩 ── */
+.overview-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.ov-chip { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px; text-align: center; flex: 1; min-width: 80px; }
+.ov-chip .ovc-label { font-size: 10px; color: #8b949e; margin-bottom: 2px; }
+.ov-chip .ovc-value { font-size: 16px; font-weight: 700; }
+
+/* ── 급등락 히스토리 ── */
+.alert-list { display: flex; flex-direction: column; gap: 4px; }
+.alert-item { display: flex; align-items: center; gap: 8px; background: #161b22; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.alert-item:hover { border: 1px solid #30363d; }
+.alert-sym { font-weight: 700; width: 52px; }
+.alert-type { width: 52px; font-size: 11px; }
+.alert-price { color: #8b949e; flex: 1; }
+.alert-time { color: #8b949e; font-size: 11px; white-space: nowrap; }
+.surge { color: #3fb950; } .rise { color: #3fb950; }
+.crash { color: #f85149; } .drop { color: #f85149; }
+.price-update-time { font-size: 10px; color: #8b949e; margin-bottom: 6px; }
+
+/* ── 섹션 공통 ── */
+.section { margin-bottom: 16px; }
+.section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.section-header h2 { font-size: 14px; font-weight: 600; }
+.badge-cnt { background: #21262d; border-radius: 10px; padding: 1px 8px; font-size: 11px; color: #8b949e; }
+
+/* ── 카드 그리드 ── */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+
+/* ── 코인 카드 ── */
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 12px; transition: border-color 0.2s; cursor: pointer; }
+.card:hover { border-color: #58a6ff; }
+.card.trigger { border-left: 3px solid #e3b341; }
+.card.pump_early { border-left: 3px solid #3fb950; }
+.card.pump_mid { border-left: 3px solid #f0883e; }
+.card.pump_late { border-left: 3px solid #f85149; }
+.card.bottom { border-left: 3px solid #58a6ff; }
+.card.crash { border-left: 3px solid #da3633; }
+
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+.coin-name { font-size: 15px; font-weight: 700; }
+.coin-meta { font-size: 10px; color: #8b949e; font-style: italic; }
+.second-tag { font-size: 10px; background: #388bfd26; color: #58a6ff; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+.phase-badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+.phase-trigger { background: #e3b34120; color: #e3b341; }
+.phase-pump_early { background: #3fb95020; color: #3fb950; }
+.phase-pump_mid { background: #f0883e20; color: #f0883e; }
+.phase-pump_late { background: #f8514920; color: #f85149; }
+.phase-bottom { background: #58a6ff20; color: #58a6ff; }
+
+.price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.price { font-size: 17px; font-weight: 700; }
+.change { font-size: 12px; }
+.up { color: #3fb950; } .down { color: #f85149; }
+
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; margin-bottom: 6px; }
+.metric { display: flex; justify-content: space-between; }
+.metric-label { color: #8b949e; }
+.metric-value { font-weight: 500; }
+
+.signals { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 6px; }
+.signal-tag { background: #21262d; border-radius: 4px; padding: 2px 6px; font-size: 10px; color: #8b949e; }
+.signal-tag.whale { color: #58a6ff; }
+.signal-tag.warn { color: #f85149; }
+.signal-tag.good { color: #3fb950; }
+.signal-tag.smart { color: #d2a8ff; }
+
+/* 온체인 게이지 */
+.onchain-gauge { display: flex; gap: 6px; align-items: center; margin: 4px 0 6px; font-size: 11px; }
+.gauge-bar { flex: 1; height: 6px; background: #21262d; border-radius: 3px; overflow: hidden; position: relative; }
+.gauge-fill { height: 100%; border-radius: 3px; transition: width .3s; }
+.gauge-fill.chart { background: #58a6ff; }
+.gauge-fill.onchain { background: #3fb950; }
+.gauge-fill.onchain.negative { background: #f85149; }
+.gauge-label { min-width: 50px; text-align: right; color: #8b949e; font-size: 10px; }
+.arkham-badge { display: inline-block; background: #1a1f35; border: 1px solid #3d4466; border-radius: 3px; padding: 1px 5px; font-size: 9px; color: #7c8aff; margin-left: 4px; }
+.flow-indicator { font-size: 10px; color: #8b949e; margin: 2px 0; }
+.flow-indicator .positive { color: #3fb950; }
+.flow-indicator .negative { color: #f85149; }
+
+/* 온체인 대시보드 그리드 */
+#onchain-grid > div:hover { border-color: #58a6ff !important; transition: border-color .2s; }
+#sm-tracker-content > div:hover { border-color: #d2a8ff !important; transition: border-color .2s; }
+
+/* TP/SL */
+.targets { background: #0d1117; border-radius: 6px; padding: 8px; margin-top: 6px; }
+.target-row { display: flex; justify-content: space-between; align-items: center; margin: 2px 0; font-size: 11px; }
+.target-label { color: #8b949e; }
+.tp1 { color: #3fb950; } .tp2 { color: #e3b341; } .tp3 { color: #f0883e; } .tp4 { color: #f85149; }
+.sl { color: #8b949e; }
+.strategy { font-size: 10px; color: #8b949e; margin-top: 4px; border-top: 1px solid #21262d; padding-top: 4px; }
+.current-mc { font-size: 10px; color: #8b949e; margin-bottom: 4px; }
+
+/* ── 2-컬럼 메인 레이아웃 (2-12) ── */
+.main-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.main-2col > * { min-width: 0; }
+@media (max-width: 900px) { .main-2col { grid-template-columns: 1fr; } }
+
+/* 랭킹 테이블 */
+.ranking-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 768px) { .ranking-grid { grid-template-columns: 1fr; } }
+.ranking-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px; }
+.ranking-box h3 { font-size: 11px; color: #8b949e; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .5px; }
+.ranking-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #21262d; font-size: 12px; }
+.ranking-row:last-child { border-bottom: none; }
+.ranking-rank { width: 18px; font-size: 10px; color: #8b949e; text-align: right; flex-shrink: 0; }
+.ranking-sym { flex: 1; font-weight: 600; }
+.ranking-chg { font-weight: 700; min-width: 52px; text-align: right; }
+.ranking-chg.pos { color: #3fb950; }
+.ranking-chg.neg { color: #f85149; }
+.ranking-tf { font-size: 10px; color: #8b949e; background: #21262d; border-radius: 3px; padding: 1px 4px; flex-shrink: 0; }
+
+/* Gainers / Losers (2-5) */
+.gainloss-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 768px) { .gainloss-grid { grid-template-columns: 1fr; } }
+.gainloss-col { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px; }
+.gainloss-col h3 { font-size: 11px; color: #8b949e; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .5px; }
+.gl-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #21262d; font-size: 12px; }
+.gl-row:last-child { border-bottom: none; }
+.gl-rank { width: 18px; font-size: 10px; color: #8b949e; text-align: right; flex-shrink: 0; }
+.gl-sym { flex: 1; font-weight: 600; }
+.gl-chg { font-weight: 700; min-width: 52px; text-align: right; }
+.gl-chg.pos { color: #3fb950; }
+.gl-chg.neg { color: #f85149; }
+.gl-vol { font-size: 10px; color: #8b949e; min-width: 40px; text-align: right; }
+
+/* 끝물 */
+.exhaust-bar { background: #161b22; border: 1px solid #f85149; border-radius: 8px; padding: 10px; }
+.exhaust-item { display: flex; gap: 10px; align-items: center; padding: 4px 0; font-size: 12px; cursor: pointer; }
+.exhaust-item:hover { background: #21262d; }
+.exhaust-sym { font-weight: 700; color: #f85149; width: 60px; }
+.exhaust-signals { color: #8b949e; font-size: 11px; flex: 1; }
+
+/* 워치리스트 */
+.sidebar h3 { font-size: 12px; color: #8b949e; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+.watch-item { background: #21262d; border-radius: 6px; padding: 8px; margin-bottom: 6px; cursor: pointer; }
+.watch-item:hover { border: 1px solid #58a6ff; }
+.watch-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.watch-sym { font-weight: 700; font-size: 13px; }
+.watch-phase { font-size: 10px; color: #8b949e; }
+.watch-price { display: flex; justify-content: space-between; font-size: 11px; color: #8b949e; }
+.watch-tp { font-size: 10px; color: #3fb950; margin-top: 3px; }
+
+/* 롱숏 TOP5 */
+.top5-section { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.top5-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px; }
+.top5-box h3 { font-size: 11px; color: #8b949e; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .5px; }
+.top5-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid #21262d; font-size: 12px; }
+.top5-row:last-child { border-bottom: none; }
+.top5-rank { width: 16px; font-size: 10px; color: #8b949e; text-align: right; flex-shrink: 0; }
+.top5-sym { font-weight: 700; flex: 1; }
+.top5-bar-wrap { width: 60px; height: 6px; background: #21262d; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
+.top5-bar { height: 100%; border-radius: 3px; }
+.top5-bar.long { background: #3fb950; }
+.top5-bar.short { background: #f85149; }
+.top5-pct { font-weight: 700; min-width: 42px; text-align: right; font-size: 11px; }
+.top5-pct.long { color: #3fb950; }
+.top5-pct.short { color: #f85149; }
+
+/* 모달 */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 300; justify-content: center; align-items: flex-start; padding: 40px 16px; overflow-y: auto; }
+.modal-overlay.open { display: flex; }
+.modal { background: #161b22; border: 1px solid #30363d; border-radius: 12px; width: 100%; max-width: 520px; padding: 20px; position: relative; }
+.modal-close { position: absolute; top: 12px; right: 16px; background: none; border: none; color: #8b949e; font-size: 20px; cursor: pointer; }
+.modal-close:hover { color: #e6edf3; }
+.modal h2 { font-size: 16px; margin-bottom: 12px; }
+.modal .advice-box { background: #0d1117; border-radius: 8px; padding: 12px; margin: 10px 0; }
+.modal .advice-dir { font-size: 18px; font-weight: 700; }
+.modal .advice-detail { font-size: 12px; color: #8b949e; margin-top: 4px; }
+.modal .mtf-table { width: 100%; font-size: 12px; border-collapse: collapse; margin: 8px 0; }
+.modal .mtf-table th { text-align: left; color: #8b949e; padding: 4px 6px; border-bottom: 1px solid #30363d; }
+.modal .mtf-table td { padding: 4px 6px; border-bottom: 1px solid #21262d; }
+.modal .pnl-big { font-size: 24px; font-weight: 700; }
+
+/* 로딩 */
+.loading { text-align: center; color: #8b949e; padding: 40px; }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #58a6ff; margin: 0 2px; animation: blink 1.2s infinite; }
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%,80%,100%{opacity:0.2} 40%{opacity:1} }
+.empty { color: #8b949e; font-size: 12px; padding: 10px 0; }
+
+/* 스크롤바 */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+
+/* 진입추천 미니카드 (메인용) */
+.entry-card { background: #161b22; border: 1px solid #30363d; border-left: 3px solid #e3b341; border-radius: 8px; padding: 10px; cursor: pointer; transition: border-color .2s; }
+.entry-card:hover { border-color: #58a6ff; }
+.entry-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.entry-sym { font-size: 14px; font-weight: 700; }
+.entry-score { font-size: 11px; color: #e3b341; }
+.entry-price { font-size: 12px; }
+.entry-tp { font-size: 11px; color: #3fb950; margin-top: 2px; }
+
+/* ── 뉴스 카드 ── */
+.news-filter-btn { background:#21262d;border:1px solid #30363d;border-radius:6px;color:#8b949e;padding:4px 10px;font-size:11px;cursor:pointer;white-space:nowrap; }
+.news-filter-btn.active { background:#58a6ff22;border-color:#58a6ff;color:#58a6ff; }
+.news-card { background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px 12px;margin-bottom:8px;transition:border-color .15s; }
+.news-card:hover { border-color:#58a6ff55; }
+.news-card a { text-decoration:none;color:inherit; }
+.news-card .nc-title { font-size:13px;font-weight:600;color:#e6edf3;line-height:1.4;margin-bottom:4px; }
+.news-card .nc-title-ko { font-size:12px;color:#adbac7;line-height:1.4;margin-bottom:5px; }
+.news-card .nc-meta { display:flex;align-items:center;gap:6px;font-size:10px;color:#8b949e;flex-wrap:wrap; }
+.nc-source { background:#21262d;border-radius:4px;padding:1px 6px;font-weight:600; }
+.nc-tag { border-radius:4px;padding:1px 5px;font-size:10px;font-weight:600; }
+.nc-tag.hot      { background:#f7931a20;color:#f7931a;border:1px solid #f7931a40; }
+.nc-tag.important{ background:#58a6ff20;color:#58a6ff;border:1px solid #58a6ff40; }
+.nc-tag.bullish  { background:#3fb95020;color:#3fb950;border:1px solid #3fb95040; }
+.nc-tag.bearish  { background:#f8514920;color:#f85149;border:1px solid #f8514940; }
+/* 미리보기(메인탭) 뉴스 */
+.news-preview-item { display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #21262d;font-size:12px;cursor:pointer; }
+.news-preview-item:last-child { border-bottom:none; }
+.news-preview-item:hover .np-title { color:#58a6ff; }
+.np-dot { width:6px;height:6px;border-radius:50%;flex-shrink:0;margin-top:4px; }
+.np-title { color:#c9d1d9;line-height:1.4;flex:1; }
+.np-age { color:#8b949e;font-size:10px;white-space:nowrap;flex-shrink:0; }
+
+/* ── 6h 브리핑 카드 UI ── */
+.bf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+@media (max-width: 768px) { .bf-grid2 { grid-template-columns: 1fr; } }
+.bf-section { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px 12px; }
+.bf-section-title { font-size: 11px; color: #8b949e; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 8px; }
+.bf-market-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.bf-chip { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px; flex: 1; min-width: 100px; text-align: center; }
+.bf-chip .bfc-label { font-size: 10px; color: #8b949e; margin-bottom: 2px; }
+.bf-chip .bfc-value { font-size: 15px; font-weight: 700; }
+.bf-bot-row { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.bf-bot-stat { text-align: center; }
+.bf-bot-stat .bbs-label { font-size: 10px; color: #8b949e; }
+.bf-bot-stat .bbs-value { font-size: 14px; font-weight: 700; }
+.bf-grade-row { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bf-grade-badge { border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
+.bf-coin-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid #21262d; font-size: 12px; }
+.bf-coin-row:last-child { border-bottom: none; }
+.bf-coin-sym { font-weight: 700; min-width: 52px; }
+.bf-coin-score { color: #8b949e; font-size: 11px; min-width: 34px; }
+.bf-coin-chg { font-size: 11px; min-width: 48px; text-align: right; }
+.bf-coin-sigs { font-size: 10px; color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.bf-open-trades { margin-top: 6px; font-size: 11px; color: #8b949e; }
+
+/* ── 진입추천 탭 브리핑 카드 ── */
+.brief-card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; margin-bottom: 16px; overflow: hidden; }
+.brief-card:hover { border-color: #58a6ff44; }
+.brief-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid #21262d; }
+.brief-sym { font-size: 20px; font-weight: 800; letter-spacing: -.5px; }
+.brief-phase { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 2px 8px; }
+.brief-grade { font-size: 12px; font-weight: 800; border-radius: 4px; padding: 2px 8px; }
+.brief-price { margin-left: auto; text-align: right; }
+.brief-price .bp-val { font-size: 17px; font-weight: 700; }
+.brief-price .bp-chg { font-size: 12px; }
+.brief-body { padding: 12px 16px; }
+.brief-summary { background: #0d1117; border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 12px; color: #c9d1d9; line-height: 1.75; white-space: pre-wrap; }
+.brief-tp-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 12px; }
+.brief-tp-table th { text-align: center; color: #8b949e; font-weight: 500; padding: 4px 6px; border-bottom: 1px solid #21262d; font-size: 10px; }
+.brief-tp-table td { text-align: center; padding: 5px 6px; border-bottom: 1px solid #0d1117; }
+.brief-tp-table tr:last-child td { border-bottom: none; }
+.brief-tp-table .td-sl  { color: #f85149; font-weight: 700; }
+.brief-tp-table .td-tp1 { color: #3fb950; font-weight: 700; }
+.brief-tp-table .td-tp2 { color: #56d364; font-weight: 700; }
+.brief-tp-table .td-tp3 { color: #e3b341; font-weight: 700; }
+.brief-tp-table .td-tp4 { color: #f0883e; font-weight: 700; }
+.brief-sigs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+.brief-sig-tag { background: #21262d; border-radius: 4px; padding: 2px 8px; font-size: 10px; color: #8b949e; }
+.brief-sig-tag.hot { background: #3fb95020; color: #3fb950; border: 1px solid #3fb95040; }
+.brief-sig-tag.warn { background: #f8514920; color: #f85149; border: 1px solid #f8514940; }
+.brief-sig-tag.fib  { background: #d2992220; color: #d29922; border: 1px solid #d2992240; }
+.brief-actions { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid #21262d; background: #0d1117; }
+.brief-actions button { flex: 1; padding: 7px; background: #21262d; border: 1px solid #30363d; border-radius: 6px; color: #8b949e; cursor: pointer; font-size: 11px; }
+.brief-actions button:hover { color: #e6edf3; border-color: #58a6ff; }
+.brief-conf { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.brief-conf-bar { flex: 1; height: 5px; background: #21262d; border-radius: 3px; overflow: hidden; }
+.brief-conf-fill { height: 100%; border-radius: 3px; }
+.brief-empty { text-align: center; padding: 60px 20px; color: #8b949e; }
+.brief-empty .be-icon { font-size: 40px; margin-bottom: 12px; }
+.brief-empty .be-title { font-size: 16px; color: #c9d1d9; margin-bottom: 6px; }
+.brief-empty .be-sub { font-size: 12px; }
+.entry-filter-btn { background: #21262d; border: 1px solid #30363d; border-radius: 6px; padding: 4px 12px; font-size: 11px; color: #8b949e; cursor: pointer; }
+.entry-filter-btn.active { background: #1f6feb; border-color: #388bfd; color: #fff; }
+.entry-signals { font-size: 10px; color: #8b949e; margin-top: 3px; }
+
+/* 폭락 카드 */
+.crash-card { background: #161b22; border: 1px solid #da3633; border-radius: 8px; padding: 10px; cursor: pointer; }
+.crash-card:hover { border-color: #f85149; }
+.crash-header { display: flex; justify-content: space-between; align-items: center; }
+.crash-sym { font-size: 14px; font-weight: 700; color: #f85149; }
+.crash-phase { font-size: 10px; color: #da3633; }
+.crash-price { font-size: 12px; margin-top: 4px; }
+
+/* 언락 테이블 */
+#unlock-table-wrap { overflow-x: auto; }
+#unlock-table-wrap table { min-width: 600px; }
+#unlock-tbody tr td { vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<div class="header">
+  <h1>알트코인 스캐너</h1>
+  <div class="meta" id="meta">-</div>
+  <div class="header-ticker" id="header-ticker">
+    <span class="hdr-price" id="hdr-btc"><span class="hp-sym">BTC</span><span class="hp-val">-</span><span class="hp-chg">-</span></span>
+    <span class="hdr-price" id="hdr-eth"><span class="hp-sym">ETH</span><span class="hp-val">-</span><span class="hp-chg">-</span></span>
+    <span class="hdr-price" id="hdr-sol"><span class="hp-sym">SOL</span><span class="hp-val">-</span><span class="hp-chg">-</span></span>
+    <span class="hdr-price" id="hdr-alt-idx" style="border-left:1px solid #30363d;padding-left:10px"><span class="hp-sym">알트시즌</span><span class="hp-val">-</span></span>
+    <span class="hdr-price" id="hdr-fg"><span class="hp-sym">F&G</span><span class="hp-val">-</span></span>
+  </div>
+</div>
+
+<!-- 탭 바 -->
+<div class="tab-bar" id="tab-bar">
+  <button class="tab-btn active" data-tab="main">🏠 메인</button>
+  <button class="tab-btn" data-tab="entry">💡 진입추천 <span class="badge" id="cnt-entry-tab">0</span></button>
+  <button class="tab-btn" data-tab="portfolio">💼 포폴</button>
+  <button class="tab-btn" data-tab="radar">🏆 레이더</button>
+  <button class="tab-btn" data-tab="pumping">🚀 펌핑 <span class="badge" id="cnt-pumping">0</span></button>
+  <button class="tab-btn" data-tab="trigger">🎯 방아쇠 <span class="badge" id="cnt-trigger">0</span></button>
+  <button class="tab-btn" data-tab="bottom">🔵 바닥 <span class="badge" id="cnt-bottom">0</span></button>
+  <button class="tab-btn" data-tab="convergence">⚡ 수렴 <span class="badge" id="cnt-convergence">0</span></button>
+  <button class="tab-btn" data-tab="news">📰 뉴스</button>
+  <button class="tab-btn" data-tab="onchain">⛓️ 온체인</button>
+  <button class="tab-btn" data-tab="smartmoney">💎 SM</button>
+  <button class="tab-btn" data-tab="vc">🏦 VC</button>
+  <button class="tab-btn" data-tab="sector">📊 섹터</button>
+  <button class="tab-btn" data-tab="unlock">🔓 언락</button>
+  <button class="tab-btn" data-tab="social">📢 소셜</button>
+  <button class="tab-btn" data-tab="backtest">🧪 백테스트</button>
+</div>
+
+<!-- 본문 -->
+<div class="app-body">
+
+  <!-- ── 메인 탭 ── -->
+  <div class="tab-panel active" id="panel-main">
+    <div class="split-layout" id="split-layout" style="position:relative">
+      <div class="split-main" id="main-scroll">
+
+        <!-- ▶ ROW 1: 시장 요약 바 (BTC도미, USDT도미, 알트지수, 크립토토탈, 공포탐욕) -->
+        <div class="market-summary-bar" id="market-summary-bar">
+          <div class="msb-chip"><div class="msb-label">BTC 도미</div><div class="msb-value" id="msb-btc-dom">—</div><div class="msb-sub" id="msb-btc-dom-chg"></div></div>
+          <div class="msb-chip"><div class="msb-label">USDT 도미</div><div class="msb-value" id="msb-usdt-dom">—</div><div class="msb-sub" id="msb-usdt-sub" style="color:#8b949e;font-size:9px">Tether</div></div>
+          <div class="msb-chip"><div class="msb-label">알트시즌</div><div class="msb-value" id="msb-alt">—</div><div class="msb-sub" id="msb-alt-label"></div></div>
+          <div class="msb-chip"><div class="msb-label">크립토 토탈</div><div class="msb-value" id="msb-total">—</div><div class="msb-sub" id="msb-total-chg"></div></div>
+          <div class="msb-chip"><div class="msb-label">공포&탐욕</div><div class="msb-value" id="msb-fg-val">—</div><div class="msb-sub" id="msb-fg-label" style="font-size:9px"></div></div>
+        </div>
+
+        <!-- ▶ ROW 2: 주요 코인 가격 -->
+        <div class="price-update-time" id="price-update-time">가격 로딩 중...</div>
+        <div class="price-grid" id="price-grid"></div>
+
+        <!-- ▶ ROW 3: 레이더 TOP3 -->
+        <div class="section" id="section-radar-top3">
+          <div class="section-header">
+            <h2>🏆 레이더 TOP3</h2>
+            <button onclick="switchTab('radar')" style="background:none;border:none;color:#58a6ff;font-size:11px;cursor:pointer;padding:0">전체보기 →</button>
+          </div>
+          <div class="radar-mini-grid" id="radar-top3-cards"><div class="empty">스캔 대기 중...</div></div>
+        </div>
+
+        <!-- ▶ ROW 2.5: 6시간 브리핑 (카드 UI) -->
+        <div class="section" id="section-briefing">
+          <div class="section-header">
+            <h2>📰 6시간 브리핑</h2>
+            <div style="display:flex;gap:8px;align-items:center">
+              <span id="briefing-gen-time" style="font-size:10px;color:#8b949e"></span>
+              <button onclick="toggleBriefing()" id="briefing-toggle-btn" style="background:none;border:none;color:#58a6ff;font-size:11px;cursor:pointer;padding:0">접기 ▲</button>
+            </div>
+          </div>
+          <div id="briefing-body"></div>
+        </div>
+
+        <!-- ▶ ROW 2.3: 24h 급등락 + 뉴스 미리보기 (2컬럼) -->
+        <div class="main-2col" style="align-items:flex-start">
+          <div class="section" id="section-gainloss" style="margin-bottom:0">
+            <div class="section-header"><h2>📈 24h 급등락 TOP10</h2><span id="gainloss-update-time" style="font-size:10px;color:#8b949e"></span></div>
+            <div class="gainloss-grid" id="gainloss-grid"><div class="empty">로딩 중...</div></div>
+          </div>
+          <div class="section" id="section-news-preview" style="margin-bottom:0">
+            <div class="section-header">
+              <h2>📰 주요 뉴스</h2>
+              <button onclick="switchTab('news')" style="background:none;border:none;color:#58a6ff;font-size:11px;cursor:pointer;padding:0">전체보기 →</button>
+            </div>
+            <div id="news-preview-list"><div class="empty">뉴스 로딩 중...</div></div>
+          </div>
+        </div>
+
+        <!-- ▶ ROW 4: 스캔 개요 -->
+        <div class="section" id="section-overview">
+          <div class="section-header"><h2>📋 스캔 개요</h2><span class="badge-cnt" id="cnt-scanned">0</span></div>
+          <div class="overview-chips" id="overview-chips"></div>
+        </div>
+
+        <!-- ▶ ROW 5: 진입 추천 -->
+        <div class="section" id="section-entry">
+          <div class="section-header"><h2>진입 추천</h2><span class="badge-cnt" id="cnt-entry">0</span></div>
+          <div class="cards" id="entry-cards"><div class="empty">스캔 대기 중...</div></div>
+        </div>
+
+        <!-- ▶ ROW 6+10: 시간대별 변동 랭킹 + 롱/숏 TOP5 (2-12 2컬럼) -->
+        <div class="main-2col">
+          <div class="section" id="section-ranking" style="margin-bottom:0">
+            <div class="section-header"><h2>📊 시간대별 변동 랭킹</h2></div>
+            <div class="ranking-grid" id="ranking-grid"><div class="empty">데이터 대기 중...</div></div>
+          </div>
+          <div class="section" id="section-top5" style="margin-bottom:0">
+            <div class="section-header"><h2>⚖️ 롱/숏 TOP5</h2></div>
+            <div id="top5-content"></div>
+          </div>
+        </div>
+
+        <!-- ▶ ROW 7+8: 급등락 히스토리 + 끝물 경고 (2-12 2컬럼) -->
+        <div class="main-2col">
+          <div class="section" id="section-alerts" style="margin-bottom:0">
+            <div class="section-header"><h2>⚡ 급등락 기록</h2><span class="badge-cnt" id="cnt-alerts">0</span></div>
+            <div class="alert-list" id="alert-list"><div class="empty">기록 없음 (워치리스트 코인 감시 중)</div></div>
+          </div>
+          <div class="section" id="section-exhaust" style="margin-bottom:0">
+            <div class="section-header"><h2>🔴 끝물 경고</h2><span class="badge-cnt" id="cnt-exhaust">0</span></div>
+            <div id="exhaust-content"></div>
+          </div>
+        </div>
+
+        <!-- ▶ ROW 9: 급락 감지 (풀폭) -->
+        <div class="section" id="section-crash">
+          <div class="section-header"><h2>💥 급락 감지</h2><span class="badge-cnt" id="cnt-crash">0</span></div>
+          <div class="cards" id="crash-cards"></div>
+        </div>
+
+        <!-- 레거시 DOM 요소 (숨김, refreshPrices 호환용) -->
+        <div style="display:none" id="dom-grid"></div>
+        <div style="display:none" id="market-row"></div>
+      </div>
+
+      <!-- 사이드바 (접기/펼치기 지원) -->
+      <div class="sidebar" id="sidebar">
+        <div class="sidebar-fold-wrap">
+          <h3 style="margin:0">특별감시 <span class="badge-cnt" id="cnt-watch">0</span></h3>
+          <button class="sidebar-fold-btn" onclick="toggleSidebarDesktop()">◁ 접기</button>
+        </div>
+        <div id="watchlist-content"><div class="empty">감시 중인 코인 없음</div></div>
+        <div style="border-top:1px solid #30363d;margin-top:12px;padding-top:10px">
+          <h3>🐋 고래 피드</h3>
+          <div id="whale-feed-content" style="font-size:11px"><div class="empty">데이터 수집 중...</div></div>
+        </div>
+      </div>
+      <!-- 사이드바 닫힌 상태 펼치기 버튼 -->
+      <button class="sidebar-unfold-btn" id="sidebar-unfold-btn" onclick="toggleSidebarDesktop()" style="display:none">▷ 펼치기</button>
+    </div>
+  </div>
+
+  <!-- ── 진입추천 탭 ── -->
+  <div class="tab-panel" id="panel-entry">
+    <div class="section">
+      <div class="section-header">
+        <h2>💡 진입 추천 브리핑</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span id="entry-tab-time" style="font-size:10px;color:#8b949e"></span>
+          <button onclick="refreshEntryTab()" style="background:none;border:none;color:#58a6ff;font-size:11px;cursor:pointer;padding:0">새로고침 ↺</button>
+        </div>
+      </div>
+      <!-- 필터 바 -->
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+        <button class="entry-filter-btn active" data-filter="all" onclick="setEntryFilter('all',this)">전체</button>
+        <button class="entry-filter-btn" data-filter="A" onclick="setEntryFilter('A',this)">A등급</button>
+        <button class="entry-filter-btn" data-filter="B" onclick="setEntryFilter('B',this)">B등급</button>
+        <button class="entry-filter-btn" data-filter="second" onclick="setEntryFilter('second',this)">🔄 2차</button>
+        <button class="entry-filter-btn" data-filter="postpump" onclick="setEntryFilter('postpump',this)">📐 포스트펌프</button>
+      </div>
+      <div id="entry-brief-list"><div class="brief-empty"><div class="be-icon">💡</div><div class="be-title">스캔 대기 중</div><div class="be-sub">다음 스캔 후 진입 추천이 여기에 표시됩니다</div></div></div>
+    </div>
+  </div>
+
+  <!-- ── 포폴 탭 ── -->
+  <div class="tab-panel" id="panel-portfolio">
+    <div class="section">
+      <div class="section-header">
+        <h2>💼 포트폴리오</h2>
+        <button onclick="loadPortfolio()" style="background:none;border:none;color:#58a6ff;font-size:11px;cursor:pointer;padding:0">새로고침 ↺</button>
+      </div>
+      <div id="portfolio-content"><div class="empty">로딩 중...</div></div>
+    </div>
+  </div>
+
+  <!-- ── 방아쇠 탭 ── -->
+  <div class="tab-panel" id="panel-trigger">
+    <div class="section">
+      <div class="section-header"><h2>방아쇠 코인</h2><span class="badge-cnt" id="cnt-trigger2">0</span></div>
+      <div class="cards" id="trigger-cards"><div class="empty">스캔 대기 중...</div></div>
+    </div>
+  </div>
+
+  <!-- ── 펌핑 탭 ── -->
+  <div class="tab-panel" id="panel-pumping">
+    <div class="section">
+      <div class="section-header"><h2>펌핑 중인 코인</h2><span class="badge-cnt" id="cnt-pumping2">0</span></div>
+      <div class="cards" id="pumping-cards"><div class="empty">스캔 대기 중...</div></div>
+    </div>
+  </div>
+
+  <!-- ── 바닥 탭 ── -->
+  <div class="tab-panel" id="panel-bottom">
+    <div class="section">
+      <div class="section-header"><h2>바닥 확인 코인</h2><span class="badge-cnt" id="cnt-bottom2">0</span></div>
+      <div class="cards" id="bottom-cards"><div class="empty">스캔 대기 중...</div></div>
+    </div>
+  </div>
+
+  <!-- ── 온체인 대시보드 탭 ── -->
+  <div class="tab-panel" id="panel-onchain">
+    <div class="section">
+      <div class="section-header"><h2>⛓️ 온체인 대시보드</h2><span class="badge-cnt" id="cnt-onchain">0</span></div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">아캄 점수순 정렬 | 클릭 시 온체인 상세 모달</div>
+      <div id="onchain-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px">
+        <div class="empty">스캔 대기 중...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 스마트머니 트래커 탭 ── -->
+  <div class="tab-panel" id="panel-smartmoney">
+    <div class="section">
+      <div class="section-header">
+        <h2>💎 스마트머니 &amp; VC</h2>
+        <button onclick="refreshSmartMoney()" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">새로고침</button>
+      </div>
+      <div style="margin-bottom:12px;font-size:11px;color:#8b949e">CryptoRank 펀딩 확인 코인 목록 + 투자사 포트폴리오 + 온체인 SM 신호</div>
+
+      <!-- SM 온체인 신호 (스캔 기반) -->
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:600;color:#d2a8ff;margin-bottom:8px">🐋 온체인 SM 매수 신호 (스캔 감지)</div>
+        <div id="sm-signal-list"><div class="empty">스캔 데이터 로딩 중...</div></div>
+      </div>
+
+      <!-- 펀딩 코인 목록 (NEW) -->
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:600;color:#3fb950;margin-bottom:8px" id="sm-funded-header">💰 VC 펀딩 확인 코인</div>
+        <div id="sm-funded-list"><div class="empty">VC 데이터 로딩 중...</div></div>
+      </div>
+
+      <!-- VC 포트폴리오 (CryptoRank 펀딩라운드) -->
+      <div>
+        <div style="font-size:12px;font-weight:600;color:#58a6ff;margin-bottom:8px" id="sm-vc-header">🏦 투자사별 포트폴리오 (CryptoRank)</div>
+        <div id="sm-vc-list"><div class="empty">투자사 데이터 로딩 중...</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── VC / Tobi 전략 탭 ── -->
+  <div class="tab-panel" id="panel-vc">
+    <div class="section">
+      <div class="section-header"><h2>🏦 VC · Tobi 전략</h2><span class="badge-cnt" id="cnt-vc">0</span></div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">소형시총 + ATH 눌림 + VC 배킹 + 신규상장 점수 | 텔레그램 /vc 또는 /토비로 업데이트</div>
+      <div id="vc-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px">
+        <div class="empty">텔레그램에서 /vc 명령어로 데이터 수집</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 섹터 히트맵 탭 ── -->
+  <div class="tab-panel" id="panel-sector">
+    <div class="section">
+      <div class="section-header">
+        <h2>📊 섹터 히트맵</h2>
+        <button onclick="refreshSectorMap()" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">새로고침</button>
+      </div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">스캔 중인 코인들의 섹터별 평균 바닥점수 | API 추가호출 없음</div>
+      <div id="sector-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px">
+        <div class="empty">스캔 후 자동 업데이트</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 언락 캘린더 탭 ── -->
+  <div class="tab-panel" id="panel-unlock">
+    <div class="section">
+      <div class="section-header">
+        <h2>🔓 FDV 언락 캘린더</h2>
+        <button onclick="refreshUnlockCalendar()" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">새로고침</button>
+      </div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">FDV/MC 비율 높을수록 언락 리스크 큼 — 진입 전 필수 확인</div>
+      <div id="unlock-table-wrap">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr style="color:#8b949e;border-bottom:1px solid #30363d">
+              <th style="padding:8px 6px;text-align:left">코인</th>
+              <th style="padding:8px 6px;text-align:center">리스크</th>
+              <th style="padding:8px 6px;text-align:right">FDV/MC</th>
+              <th style="padding:8px 6px;text-align:center">언락여부</th>
+              <th style="padding:8px 6px;text-align:right">선물상장일 ↑</th>
+              <th style="padding:8px 6px;text-align:right">선물경과</th>
+              <th style="padding:8px 6px;text-align:center">등급</th>
+              <th style="padding:8px 6px;text-align:left">섹터</th>
+            </tr>
+          </thead>
+          <tbody id="unlock-tbody"><tr><td colspan="8" class="empty">데이터 로딩 중...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 소셜 트렌딩 탭 ── -->
+  <div class="tab-panel" id="panel-social">
+    <div class="section">
+      <div class="section-header">
+        <h2>📢 소셜 트렌딩 (LunarCrush)</h2>
+        <button onclick="refreshSocialTrending()" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">새로고침</button>
+      </div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">소셜볼륨 급증 코인 — KOL 언급 proxy | 1시간 캐시 자동 갱신</div>
+      <div id="social-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px">
+        <div class="empty">데이터 로딩 중...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 백테스트 탭 ── -->
+  <div class="tab-panel" id="panel-backtest">
+    <div class="section">
+      <div class="section-header">
+        <h2>🧪 백테스트 (트리플 컨펌 전략)</h2>
+        <button onclick="refreshBacktest()" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">새로고침</button>
+      </div>
+
+      <!-- 전략 조건 배너 -->
+      <div id="bt-strategy-banner" style="background:#161b22;border:1px solid #30363d;border-left:3px solid #58a6ff;border-radius:6px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:#8b949e">
+        <b style="color:#58a6ff">Triple Confirmation Strategy</b> 로딩 중...
+      </div>
+
+      <!-- 자본 현황 (대형) -->
+      <div id="bt-capital-section" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+        <div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px;text-align:center">
+          <div style="font-size:11px;color:#8b949e;margin-bottom:4px">가상 포트폴리오</div>
+          <div id="bt-capital" style="font-size:28px;font-weight:800;color:#e6edf3">-</div>
+          <div id="bt-capital-return" style="font-size:13px;margin-top:4px">-</div>
+        </div>
+        <div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px;text-align:center">
+          <div style="font-size:11px;color:#8b949e;margin-bottom:4px">누적 손익 (USDT)</div>
+          <div id="bt-pnl-usdt" style="font-size:28px;font-weight:800">-</div>
+          <div id="bt-pnl-pct" style="font-size:13px;margin-top:4px;color:#8b949e">-</div>
+        </div>
+      </div>
+
+      <!-- 요약 통계 -->
+      <div id="bt-stats-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:14px">
+        <div class="empty">데이터 로딩 중...</div>
+      </div>
+
+      <!-- 등급별 + 청산사유별 -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+        <div id="bt-grade-section" style="display:none">
+          <div style="font-size:12px;font-weight:600;color:#8b949e;margin-bottom:6px">등급별 성과</div>
+          <div id="bt-grade-grid" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        </div>
+        <div id="bt-exit-section" style="display:none">
+          <div style="font-size:12px;font-weight:600;color:#8b949e;margin-bottom:6px">청산 사유별</div>
+          <div id="bt-exit-grid" style="display:flex;flex-direction:column;gap:4px"></div>
+        </div>
+      </div>
+
+      <!-- 열린 포지션 -->
+      <div style="font-size:12px;font-weight:600;margin-bottom:6px">📂 열린 포지션 <span id="bt-open-cnt" style="color:#8b949e;font-weight:400"></span></div>
+      <div id="bt-open-list" style="margin-bottom:16px">
+        <div class="empty">열린 포지션 없음 — 수렴+A/A- 등급 신호 대기 중</div>
+      </div>
+
+      <!-- 최근 청산 내역 -->
+      <div style="font-size:12px;font-weight:600;margin-bottom:6px">📋 청산 내역 (최근 50건)</div>
+      <div id="bt-closed-wrap" style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:620px">
+          <thead>
+            <tr style="color:#8b949e;border-bottom:1px solid #30363d">
+              <th style="padding:6px;text-align:left">코인</th>
+              <th style="padding:6px;text-align:center">등급</th>
+              <th style="padding:6px;text-align:center">슬롯</th>
+              <th style="padding:6px;text-align:center">수렴</th>
+              <th style="padding:6px;text-align:center">신호</th>
+              <th style="padding:6px;text-align:right">PnL%</th>
+              <th style="padding:6px;text-align:right">USDT</th>
+              <th style="padding:6px;text-align:left">청산사유</th>
+              <th style="padding:6px;text-align:right">보유</th>
+            </tr>
+          </thead>
+          <tbody id="bt-closed-tbody">
+            <tr><td colspan="9" class="empty">청산 내역 없음</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 종합 레이더 탭 ── -->
+  <div class="tab-panel" id="panel-radar">
+    <div class="section">
+      <div class="section-header">
+        <h2>🏆 종합 신호 레이더</h2>
+        <button onclick="refreshRadar()" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">새로고침</button>
+      </div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">14개 신호 동시 겹침 수로 정렬 — 신호가 많을수록 입체적으로 확인된 코인</div>
+      <div id="radar-grid" style="display:flex;flex-direction:column;gap:8px">
+        <div class="empty">데이터 로딩 중...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 뉴스 탭 ── -->
+  <div class="tab-panel" id="panel-news">
+    <div class="section">
+      <div class="section-header">
+        <h2>📰 크립토 뉴스</h2>
+        <span id="news-cache-time" style="font-size:10px;color:#8b949e"></span>
+      </div>
+      <!-- 필터 바 -->
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" id="news-filter-bar">
+        <button class="news-filter-btn active" data-tag="" onclick="setNewsFilter(this,'')">전체</button>
+        <button class="news-filter-btn" data-tag="hot" onclick="setNewsFilter(this,'hot')">🔥 핫</button>
+        <button class="news-filter-btn" data-tag="important" onclick="setNewsFilter(this,'important')">⚡ 중요</button>
+        <button class="news-filter-btn" data-tag="bullish" onclick="setNewsFilter(this,'bullish')">🐂 강세</button>
+        <button class="news-filter-btn" data-tag="bearish" onclick="setNewsFilter(this,'bearish')">🐻 약세</button>
+        <span style="flex:1"></span>
+        <!-- 소스 필터 -->
+        <select id="news-source-select" onchange="refreshNewsTab()" style="background:#21262d;border:1px solid #30363d;border-radius:6px;color:#e6edf3;padding:4px 8px;font-size:11px">
+          <option value="">전체 소스</option>
+          <option value="coindesk">CoinDesk</option>
+          <option value="cointelegraph">CoinTelegraph</option>
+          <option value="theblock">The Block</option>
+          <option value="decrypt">Decrypt</option>
+          <option value="bitcoinist">Bitcoinist</option>
+          <option value="newsbtc">NewsBTC</option>
+        </select>
+      </div>
+      <div id="news-tab-list"><div class="empty">뉴스 로딩 중...</div></div>
+    </div>
+  </div>
+
+  <!-- ── 수렴 탭 ── -->
+  <div class="tab-panel" id="panel-convergence">
+    <div class="section">
+      <div class="section-header">
+        <h2>⚡ 수렴 코인</h2>
+        <span class="badge-cnt" id="cnt-conv2">0</span>
+      </div>
+      <div style="margin-bottom:10px;font-size:11px;color:#8b949e">삼중 수렴(차트+온체인+방아쇠) 또는 4중 수렴 감지 — 가장 강한 매수 신호</div>
+      <div class="cards" id="convergence-cards"><div class="empty">스캔 대기 중...</div></div>
+    </div>
+  </div>
+
+</div><!-- app-body end -->
+
+<!-- 사이드바 토글 (모바일) -->
+<button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">📋</button>
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+<!-- 모달: 타이밍/포폴 분석 -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal-body">
+    <button class="modal-close" onclick="document.getElementById('modal-overlay').classList.remove('open')">&times;</button>
+    <div id="modal-content"><div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
+  </div>
+</div>
+
+<script>
+// ━━━━━━━━━━ 상수 ━━━━━━━━━━
+const PHASE_NAMES = {
+  bottom:'바닥', trigger:'방아쇠', pump_early:'펌핑초기', pump_mid:'펌핑중기', pump_late:'펌핑후기'
+};
+const PHASE_EMOJI = {
+  bottom:'🔵', trigger:'🟡', pump_early:'🟢', pump_mid:'🟠', pump_late:'🔴'
+};
+const TF_LABELS = {'15m':'10~15분', '1h':'1시간', '4h':'4시간', '24h':'24시간'};
+
+// ━━━━━━━━━━ 유틸 ━━━━━━━━━━
+function pct(v) { if (v == null) return ''; return (v >= 0 ? '+' : '') + v + '%'; }
+function pctCls(v) { return v >= 0 ? 'up' : 'down'; }
+function metaTag(c) {
+  const parts = [c.sector, c.chain].filter(Boolean);
+  return parts.length ? '<span class="coin-meta">' + parts.join(' · ') + '</span>' : '';
+}
+
+// ━━━━━━━━━━ 탭 전환 ━━━━━━━━━━
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const panelId = 'panel-' + btn.dataset.tab;
+    const panel = document.getElementById(panelId);
+    if (panel) panel.classList.add('active');
+    if (btn.dataset.tab === 'portfolio') loadPortfolio();
+    if (btn.dataset.tab === 'sector') refreshSectorMap();
+    if (btn.dataset.tab === 'unlock') refreshUnlockCalendar();
+    if (btn.dataset.tab === 'social') refreshSocialTrending();
+    if (btn.dataset.tab === 'backtest') refreshBacktest();
+    if (btn.dataset.tab === 'radar') refreshRadar();
+    if (btn.dataset.tab === 'entry') refreshEntryTab();
+    if (btn.dataset.tab === 'news') refreshNewsTab();
+  });
+});
+
+// ━━━━━━━━━━ 사이드바 토글 ━━━━━━━━━━
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('open');
+}
+
+function toggleSidebarDesktop() {
+  const sidebar = document.getElementById('sidebar');
+  const unfoldBtn = document.getElementById('sidebar-unfold-btn');
+  const foldBtns = sidebar.querySelectorAll('.sidebar-fold-btn');
+  const folded = sidebar.classList.toggle('desktop-folded');
+  unfoldBtn.style.display = folded ? 'block' : 'none';
+  foldBtns.forEach(b => { b.textContent = folded ? '▷ 펼치기' : '◁ 접기'; });
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (b.dataset.tab === tabName) b.click();
+  });
+}
+
+// ━━━━━━━━━━ 모달 ━━━━━━━━━━
+function closeModal(e) { if (e.target === e.currentTarget) document.getElementById('modal-overlay').classList.remove('open'); }
+function openModal() { document.getElementById('modal-overlay').classList.add('open'); }
+
+// ━━━━━━━━━━ 코인 종합 상세 모달 ━━━━━━━━━━
+async function showCoinDetail(symbol) {
+  openModal();
+  const mc = document.getElementById('modal-content');
+  mc.innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+symbol+' 종합 분석 로딩 중...</p></div>';
+  try {
+    const res = await fetch('/api/coin-detail/' + symbol);
+    const json = await res.json();
+    if (!json.ok) {
+      mc.innerHTML = '<p style="color:#f85149">⚠️ '+json.error+'</p><p style="color:#8b949e;font-size:12px">다음 스캔 후 다시 클릭하세요</p>';
+      return;
+    }
+    const d = json.data;
+    const PHASE_KR = {bottom:'🔵 바닥', trigger:'🟡 방아쇠', pump_early:'🟢 펌핑초기', pump_mid:'🟠 펌핑중기', pump_late:'🔴 펌핑후기', exhausted:'🔴 끝물', crashing:'💀 급락'};
+    const GRADE_COLOR = {A:'#d29922', 'A-':'#388bfd', B:'#56d364', 'B-':'#3fb950', C:'#8b949e'};
+
+    let html = '';
+
+    // ── 헤더 ──
+    const gradeColor = GRADE_COLOR[d.entry_grade] || '#8b949e';
+    html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px">';
+    html += '<div>';
+    html += '<h2 style="margin:0;font-size:20px">'+symbol+'</h2>';
+    html += '<div style="margin-top:4px;font-size:12px;color:#8b949e">';
+    if (d.sector) html += '<span style="background:#21262d;border-radius:4px;padding:1px 7px;margin-right:4px">'+d.sector+(d.sector_overridden?' ✏️':'')+'</span>';
+    if (d.chain)  html += '<span style="background:#21262d;border-radius:4px;padding:1px 7px">'+d.chain+'</span>';
+    html += '</div></div>';
+    html += '<div style="text-align:right">';
+    html += '<div style="font-size:22px;font-weight:800">'+  (PHASE_KR[d.phase]||d.phase) +'</div>';
+    if (d.entry_grade) {
+      const isUnconfirmedA = d.entry_grade === 'A' && !d.grade_confirmed;
+      if (isUnconfirmedA) {
+        html += '<span title="첫 A등급 감지 — 다음 스캔에서도 A조건 유지 시 확정" style="background:transparent;color:#e3b341;border:2px dashed #e3b341;border-radius:4px;padding:2px 10px;font-weight:800;font-size:13px">A* 확인중</span>';
+      } else {
+        html += '<span style="background:'+gradeColor+';color:#0d1117;border-radius:4px;padding:2px 10px;font-weight:800;font-size:13px">'+d.entry_grade+'등급</span>';
+      }
+      if (d.prev_grade && d.prev_grade !== d.entry_grade) {
+        html += '<div style="font-size:10px;color:#8b949e;margin-top:3px">이전: '+d.prev_grade+'등급</div>';
+      }
+    }
+    html += '</div></div>';
+
+    // ── 가격 행 ──
+    if (d.price) {
+      html += '<div style="display:flex;gap:10px;align-items:baseline;margin-bottom:12px;flex-wrap:wrap">';
+      html += '<span style="font-size:22px;font-weight:700">$'+Number(d.price).toFixed(d.price<0.01?6:d.price<1?4:2)+'</span>';
+      if (d.price_24h != null) html += '<span style="'+(d.price_24h>=0?'color:#3fb950':'color:#f85149')+';font-size:13px">'+(d.price_24h>=0?'+':'')+Number(d.price_24h).toFixed(1)+'% 24h</span>';
+      if (d.price_7d  != null) html += '<span style="'+(d.price_7d>=0?'color:#3fb950':'color:#f85149')+';font-size:12px">'+(d.price_7d>=0?'+':'')+Number(d.price_7d).toFixed(1)+'% 7d</span>';
+      if (d.ath_drawdown) html += '<span style="color:#8b949e;font-size:12px">ATH -'+d.ath_drawdown+'%</span>';
+      html += '</div>';
+    }
+
+    // ── 점수 블록 (기본 + 보너스 분리) ──
+    html += '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px">';
+    const scoreDisplay = d.bonus_adj > 0
+      ? '<span style="color:#e6edf3">'+d.base_score+'</span><span style="color:#d29922;font-size:11px">+'+d.bonus_adj+'</span>'
+      : '<span style="color:#e6edf3">'+d.score+'</span>';
+    const items = [
+      ['바닥점수', scoreDisplay],
+      ['방아쇠', '<span style="color:'+(d.trigger_score>=60?'#3fb950':d.trigger_score>=40?'#d29922':'#f85149')+'">'+d.trigger_score+'</span>'],
+      ['타이밍',  '<span style="color:'+(d.entry_timing_score>=20?'#3fb950':'#8b949e')+'">'+d.entry_timing_score+'</span>'],
+      ['끝물',    '<span style="color:'+(d.exhaust_score>=65?'#f85149':d.exhaust_score>=45?'#d29922':'#8b949e')+'">'+d.exhaust_score+'</span>'],
+      ['차트|온체인', d.chart_score+'|'+d.onchain_score],
+    ];
+    items.forEach(([label, val]) => {
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px;text-align:center">';
+      html += '<div style="font-size:10px;color:#8b949e;margin-bottom:3px">'+label+'</div>';
+      html += '<div style="font-size:16px;font-weight:700">'+val+'</div>';
+      html += '</div>';
+    });
+    html += '</div>';
+
+    // ── 보너스 신호 ──
+    if (d.bonus_signals && d.bonus_signals.length) {
+      html += '<div style="background:#d2992215;border:1px solid #d2992240;border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:12px">';
+      html += '<b style="color:#d29922">⭐ 보너스 신호</b> ';
+      html += d.bonus_signals.join('  ');
+      html += '</div>';
+    }
+
+    // ── 수렴 ──
+    if (d.convergence) {
+      const convColor = d.convergence === 'triple' ? '#f85149' : '#d29922';
+      html += '<div style="background:'+convColor+'15;border:1px solid '+convColor+'40;border-radius:6px;padding:8px 12px;margin-bottom:10px">';
+      html += '<b style="color:'+convColor+'">'+(d.convergence==='triple'?'💥 4중 수렴':'⚡ 삼중 수렴')+'</b>';
+      (d.convergence_signals||[]).forEach(s => { html += '<div style="font-size:11px;color:#8b949e;margin-top:2px">'+s+'</div>'; });
+      html += '</div>';
+    }
+
+    // ── 핵심 지표 그리드 ──
+    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">';
+
+    // 왼쪽: 파생
+    html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px;font-size:12px">';
+    html += '<div style="font-size:11px;font-weight:600;color:#8b949e;margin-bottom:6px">📊 파생 지표</div>';
+    if (d.funding != null) {
+      const fColor = d.funding < 0 ? '#3fb950' : d.funding > 0.0005 ? '#f85149' : '#e6edf3';
+      html += '<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>펀딩</span><span style="color:'+fColor+'">'+(d.funding*100).toFixed(4)+'%'+(d.funding_neg_streak>=3?' 🔴'+d.funding_neg_streak+'연속':'')+' </span></div>';
+    }
+    if (d.oi_change != null) html += '<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>OI 변화</span><span style="color:'+(d.oi_change>0?'#3fb950':'#f85149')+'">'+(d.oi_change*100).toFixed(1)+'%'+(d.oi_anomaly?' 📈이상':'')+'</span></div>';
+    if (d.long_ratio != null) html += '<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>롱 비율</span><span>'+(d.long_ratio*100).toFixed(1)+'%</span></div>';
+    if (d.rsi != null) html += '<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>RSI</span><span style="color:'+(d.rsi<=30?'#3fb950':d.rsi>=70?'#f85149':'#e6edf3')+'">'+d.rsi+'</span></div>';
+    if (d.vol_spike) html += '<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>거래량 스파이크</span><span>'+d.vol_spike.toFixed(1)+'배</span></div>';
+    if (d.vol_dryup_days) html += '<div style="display:flex;justify-content:space-between;margin-bottom:3px"><span>거래량 감소일수</span><span>'+d.vol_dryup_days+'일</span></div>';
+    html += '</div>';
+
+    // 오른쪽: 온체인
+    html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px;font-size:12px">';
+    html += '<div style="font-size:11px;font-weight:600;color:#8b949e;margin-bottom:6px">⛓️ 온체인</div>';
+    if (d.whale_accumulating) html += '<div style="color:#3fb950;margin-bottom:3px">🐋 고래 매집 중</div>';
+    if (d.smart_money_buying) html += '<div style="color:#3fb950;margin-bottom:3px">💎 스마트머니 매수</div>';
+    if (d.smart_money_selling) html += '<div style="color:#f85149;margin-bottom:3px">⚠️ 스마트머니 매도</div>';
+    if (d.dump_warning) html += '<div style="color:#f85149;margin-bottom:3px">🚨 거래소 대량 입금</div>';
+    if (d.smart_money_pct > 0) html += '<div style="margin-bottom:3px">SM보유 <b>'+d.smart_money_pct+'%</b>'+(d.smart_money_names&&d.smart_money_names.length?' ('+d.smart_money_names.slice(0,2).join(', ')+')':'')+'</div>';
+    if (d.top10_concentration > 0) html += '<div style="margin-bottom:3px">TOP10 집중도 <b>'+d.top10_concentration+'%</b></div>';
+    if (d.obv_trend) html += '<div style="color:'+(d.obv_trend==='accumulation'?'#3fb950':'#f85149')+';margin-bottom:3px">OBV '+(d.obv_trend==='accumulation'?'📈매집추세':'📉분산추세')+'</div>';
+    if (d.vol_staircase) html += '<div style="color:#3fb950;margin-bottom:3px">📶 거래량 계단식 상승</div>';
+    if (!d.whale_accumulating && !d.smart_money_buying && !d.dump_warning) html += '<div style="color:#8b949e">특이 신호 없음</div>';
+    html += '</div>';
+    html += '</div>';
+
+    // ── VC 정보 ──
+    if (d.vc) {
+      const vc = d.vc;
+      const intel = vc.intel || {};
+      const tobi  = vc.tobi  || {};
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px;margin-bottom:10px;font-size:12px">';
+      html += '<div style="font-size:11px;font-weight:600;color:#8b949e;margin-bottom:6px">🏦 VC / Tobi 전략</div>';
+      html += '<div style="display:flex;gap:16px;flex-wrap:wrap">';
+      if (tobi.score != null) {
+        const tColor = tobi.score >= 70 ? '#3fb950' : tobi.score >= 50 ? '#d29922' : '#f85149';
+        html += '<span>Tobi 점수 <b style="color:'+tColor+'">'+tobi.score+'점</b></span>';
+      }
+      if (intel.rank) html += '<span>CR 순위 <b>#'+intel.rank+'</b></span>';
+      if (intel.ath_drop_pct) html += '<span>ATH눌림 <b>'+intel.ath_drop_pct+'%</b></span>';
+      if (intel.fdv_mcap_ratio > 0) html += '<span>FDV/MC <b>'+intel.fdv_mcap_ratio+'x</b></span>';
+      if (intel.futures_listing_days >= 0)
+        html += '<span>🔵선물상장 <b>'+(intel.futures_listing_date||'')+(intel.futures_listing_date?' ':'')+'('+intel.futures_listing_days+'일)'+'</b></span>';
+      else if (intel.coin_age_days >= 0 || intel.age_days >= 0)
+        html += '<span>📅코인상장 <b>'+(intel.coin_age_days||intel.age_days)+'일</b></span>';
+      html += '</div>';
+      if (tobi.breakdown) {
+        html += '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">';
+        Object.entries(tobi.breakdown).forEach(([k,v]) => {
+          if (v) html += '<span style="background:#21262d;border-radius:4px;padding:1px 6px;color:#8b949e;font-size:10px">'+k+': '+v+'</span>';
+        });
+        html += '</div>';
+      }
+      if (intel.hasFundingRounds) html += '<div style="margin-top:4px;color:#3fb950">✅ 펀딩라운드 있음</div>';
+      if (intel.has_next_unlock)  html += '<div style="margin-top:4px;color:#f85149">🔓 언락 예정</div>';
+      html += '</div>';
+    } else {
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:#8b949e">🏦 VC 데이터 없음 — <span style="color:#58a6ff;cursor:pointer" onclick="showVcDetail(\''+symbol+'\')">VC 상세 분석하기</span></div>';
+    }
+
+    // ── 이유/근거 텍스트 ──
+    if (d.reason_text) {
+      html += '<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:12px;margin-bottom:12px;white-space:pre-wrap;font-size:12px;line-height:1.7;color:#c9d1d9">';
+      html += '<div style="font-size:10px;color:#8b949e;margin-bottom:6px;font-weight:600">🤖 AI매니저 분석 (룰 기반)</div>';
+      // 색상 강조
+      html += d.reason_text
+        .replace(/📌 .*/g, m => '<b style="color:#e6edf3">'+m+'</b>')
+        .replace(/📊 근거:/g, '<b style="color:#58a6ff">📊 근거:</b>')
+        .replace(/💡 전략:/g, '<b style="color:#3fb950">💡 전략:</b>')
+        .replace(/⚠️.*/g, m => '<span style="color:#f85149">'+m+'</span>')
+        .replace(/🚨.*/g, m => '<span style="color:#f85149">'+m+'</span>');
+      html += '</div>';
+    }
+
+    // ── 포스트펌프 수렴 감지 ──
+    if (d.is_post_pump) {
+      const ppColors = {reaccum:'#3fb950', tight_range:'#e3b341', fib_support:'#58a6ff'};
+      const ppLabels = {reaccum:'🔄 재매집 중', tight_range:'⚡ 타이트 수렴', fib_support:'📐 피보 지지'};
+      const ppColor = ppColors[d.post_pump_sub] || '#d29922';
+      const ppLabel = ppLabels[d.post_pump_sub] || '포스트펌프 수렴';
+      html += '<div style="background:'+ppColor+'15;border:1px solid '+ppColor+'40;border-radius:8px;padding:10px;margin-bottom:10px">';
+      html += '<div style="font-weight:600;color:'+ppColor+';margin-bottom:4px">'+ppLabel+' (포스트펌프 '+d.post_pump_score+'점)</div>';
+      (d.post_pump_reasons||[]).forEach(r2 => {
+        html += '<div style="font-size:11px;color:#8b949e;margin-top:2px">• '+r2+'</div>';
+      });
+      if (d.fib_382) html += '<div style="font-size:11px;margin-top:4px;color:#e3b341">📐 피보 38.2% <b>$'+d.fib_382+'</b> / 61.8% <b>$'+d.fib_618+'</b></div>';
+      html += '</div>';
+    }
+
+    // ── MTF RSI 바 시각화 ──
+    if (d.rsi_4h != null || d.rsi_1h != null || d.rsi != null) {
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px;margin-bottom:10px">';
+      html += '<div style="font-size:11px;color:#8b949e;margin-bottom:6px">📊 멀티타임프레임 RSI</div>';
+      [[d.rsi_4h,'4H'], [d.rsi_1h,'1H'], [d.rsi,'일봉']].forEach(([val, tf]) => {
+        if (val == null) return;
+        const color = val <= 30 ? '#3fb950' : val >= 70 ? '#f85149' : val <= 45 ? '#58a6ff' : '#8b949e';
+        const barW = Math.min(val, 100);
+        html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">';
+        html += '<span style="width:32px;font-size:10px;color:#8b949e">'+tf+'</span>';
+        html += '<div style="flex:1;height:6px;background:#21262d;border-radius:3px;overflow:hidden"><div style="height:100%;width:'+barW+'%;background:'+color+'"></div></div>';
+        html += '<span style="font-size:11px;font-weight:700;color:'+color+';width:28px;text-align:right">'+val+'</span>';
+        html += '</div>';
+      });
+      // 4h↓ 1h↑ 수렴 감지 표시
+      if (d.rsi_4h != null && d.rsi_1h != null && d.rsi_4h <= 40 && d.rsi_1h > d.rsi_4h) {
+        html += '<div style="font-size:11px;color:#3fb950;margin-top:4px">🎯 4h 과매도 + 1h 반등 — 최적 진입 타이밍 신호</div>';
+      }
+      html += '</div>';
+    }
+
+    // ── 신호 목록 (탭형) ──
+    const allSigs = [
+      {label:'📊 차트', sigs: d.chart_signals||[]},
+      {label:'⛓️ 온체인', sigs: d.onchain_signals||[]},
+      {label:'🎯 방아쇠', sigs: d.trigger_signals||[]},
+      {label:'⏱ 타이밍', sigs: d.entry_timing_signals||[]},
+    ].filter(x => x.sigs.length > 0);
+
+    if (allSigs.length) {
+      html += '<div style="margin-bottom:10px">';
+      html += '<div style="font-size:11px;font-weight:600;color:#8b949e;margin-bottom:6px">📋 감지된 신호</div>';
+      html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px">';
+      allSigs.forEach(group => {
+        html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px">';
+        html += '<div style="font-size:10px;color:#8b949e;margin-bottom:4px">'+group.label+'</div>';
+        group.sigs.slice(0,6).forEach(s => {
+          html += '<div style="font-size:11px;color:#e6edf3;margin-bottom:2px">'+s+'</div>';
+        });
+        html += '</div>';
+      });
+      html += '</div></div>';
+    }
+
+    // ── 소셜 ──
+    if (d.galaxy_score || d.social_spike) {
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:12px">';
+      html += '<span style="color:#8b949e">📢 소셜</span>';
+      if (d.galaxy_score) html += '  Galaxy <b>'+d.galaxy_score+'</b>';
+      if (d.social_spike) html += '  <span style="color:#d29922">📢 소셜 급등</span>';
+      if (d.social_signals&&d.social_signals.length) html += '  '+d.social_signals[0];
+      html += '</div>';
+    }
+
+    // ── TP/SL ──
+    if (d.targets) {
+      const t = d.targets;
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:10px;margin-bottom:10px;font-size:12px">';
+      html += '<div style="font-size:11px;font-weight:600;color:#8b949e;margin-bottom:6px">🎯 목표가 / 손절가</div>';
+      html += '<div style="display:flex;gap:12px;flex-wrap:wrap">';
+      if (t.tp1) html += '<div><div style="color:#8b949e;font-size:10px">TP1 +'+t.tp1_pct+'%</div><div style="color:#3fb950;font-weight:700">$'+Number(t.tp1).toFixed(6)+'</div><div style="font-size:10px;color:#8b949e">→ $'+(t.tp1_mc?Math.round(t.tp1_mc/1e6)+'M':'?')+'</div></div>';
+      if (t.tp2) html += '<div><div style="color:#8b949e;font-size:10px">TP2 +'+t.tp2_pct+'%</div><div style="color:#56d364;font-weight:700">$'+Number(t.tp2).toFixed(6)+'</div><div style="font-size:10px;color:#8b949e">→ $'+(t.tp2_mc?Math.round(t.tp2_mc/1e6)+'M':'?')+'</div></div>';
+      if (t.sl)  html += '<div><div style="color:#8b949e;font-size:10px">SL '+t.sl_pct+'%</div><div style="color:#f85149;font-weight:700">$'+Number(t.sl).toFixed(6)+'</div></div>';
+      html += '</div>';
+      if (t.strategy) html += '<div style="margin-top:6px;color:#8b949e;font-size:11px">💡 '+t.strategy+'</div>';
+      html += '</div>';
+    }
+
+    // ── 백테스트 포지션 (열려있으면) ──
+    if (d.open_position) {
+      const pos = d.open_position;
+      const ep = Number(pos.entry_price);
+      const cp = d.price || 0;
+      const pnlPct = cp > 0 ? ((cp - ep) / ep * 100) : 0;
+      const pnlColor = pnlPct >= 0 ? '#3fb950' : '#f85149';
+      html += '<div style="background:#3fb95015;border:1px solid #3fb95040;border-radius:6px;padding:10px;margin-bottom:10px;font-size:12px">';
+      html += '<div style="font-size:11px;font-weight:600;color:#3fb950;margin-bottom:6px">📂 백테스트 포지션 열림</div>';
+      html += '<div style="display:flex;gap:16px;flex-wrap:wrap">';
+      html += '<span>진입 <b>$'+ep.toFixed(6)+'</b></span>';
+      if (cp > 0) html += '<span>현재 <b>$'+cp.toFixed(6)+'</b> <span style="color:'+pnlColor+'">('+(pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%)</span></span>';
+      html += '<span>슬롯 <b>'+(pos.slot_type==='bonus'?'⭐보너스':'기본')+'</b></span>';
+      html += '<span>투자 <b>$'+(pos.trade_usdt||0).toLocaleString()+'</b></span>';
+      html += '</div></div>';
+    }
+
+    // ── 모멘텀 / 페이즈 전환 ──
+    if (d.momentum || d.phase_transition || d.is_second) {
+      html += '<div style="font-size:11px;margin-bottom:10px">';
+      if (d.phase_transition) html += '<span style="background:#d2992220;color:#d29922;border-radius:4px;padding:2px 8px;margin-right:6px">⬆️ '+d.phase_transition+'</span>';
+      if (d.is_second) html += '<span style="background:#56d36420;color:#56d364;border-radius:4px;padding:2px 8px;margin-right:6px">🔄 2차 펌핑</span>';
+      if (d.momentum === 'strengthening') html += '<span style="color:#3fb950">📈 모멘텀 강화 중</span>';
+      else if (d.momentum === 'weakening') html += '<span style="color:#f85149">📉 모멘텀 약화 중</span>';
+      (d.momentum_signals||[]).slice(0,3).forEach(s => { html += '<div style="color:#8b949e;margin-left:4px">'+s+'</div>'; });
+      html += '</div>';
+    }
+
+    // ── 버튼 ──
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">';
+    html += '<button onclick="showTiming(\''+symbol+'\')" style="flex:1;padding:8px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#d29922;cursor:pointer;font-size:12px">⏰ 타이밍 분석</button>';
+    html += '<button onclick="showDeepScan(\''+symbol+'\')" style="flex:1;padding:8px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#58a6ff;cursor:pointer;font-size:12px">🔬 딥스캔</button>';
+    html += '<button onclick="showOnchain(\''+symbol+'\')" style="flex:1;padding:8px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#3fb950;cursor:pointer;font-size:12px">⛓️ 온체인</button>';
+    html += '<button onclick="showVcDetail(\''+symbol+'\')" style="flex:1;padding:8px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#8b949e;cursor:pointer;font-size:12px">🏦 VC분석</button>';
+    html += '</div>';
+
+    mc.innerHTML = html;
+  } catch(e) {
+    mc.innerHTML = '<p style="color:#f85149">로드 실패: '+e.message+'</p>';
+    console.error('showCoinDetail error', e);
+  }
+}
+
+async function showTiming(symbol) {
+  openModal();
+  document.getElementById('modal-content').innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+symbol+' 분석 중...</p></div>';
+  try {
+    const res = await fetch('/api/timing/' + symbol);
+    const json = await res.json();
+    if (!json.ok) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">오류: '+json.error+'</p>'; return; }
+    const d = json.data;
+    const a = d.advice;
+    let html = '<h2>' + (PHASE_EMOJI[d.phase]||'') + ' ' + d.symbol + ' 타이밍 분석</h2>' + metaTag(d);
+
+    html += '<div class="advice-box"><div class="advice-dir">' + a.emoji + ' ' + a.direction + '</div><div class="advice-detail">' + a.detail + '</div></div>';
+
+    html += '<div class="price-row"><span class="price">$' + d.price + '</span>';
+    html += '<span class="change '+pctCls(d.change_24h)+'">'+pct(d.change_24h)+' 24h</span>';
+    html += '<span class="change '+pctCls(d.change_7d)+'">'+pct(d.change_7d)+' 7d</span>';
+    if (d.change_30d != null) html += '<span class="change '+pctCls(d.change_30d)+'">'+pct(d.change_30d)+' 30d</span>';
+    html += '</div>';
+
+    html += '<div class="metrics" style="margin:8px 0">';
+    html += '<div class="metric"><span class="metric-label">점수</span><span>차트 '+d.chart_score+' | 온체인 '+d.onchain_score+' | 총 '+d.score+'</span></div>';
+    html += '<div class="metric"><span class="metric-label">방아쇠</span><span>'+d.trigger_score+'점</span></div>';
+    html += '<div class="metric"><span class="metric-label">끝물</span><span>'+d.exhaust_score+'점</span></div>';
+    html += '<div class="metric"><span class="metric-label">펀딩</span><span>'+d.funding+'</span></div>';
+    html += '<div class="metric"><span class="metric-label">롱비율</span><span>'+d.long_ratio+'%</span></div>';
+    html += '</div>';
+
+    // 온체인 게이지 + 상세
+    html += renderOnchainGauge(d);
+    if (d.has_arkham_data) {
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 10px;margin:6px 0;font-size:11px">';
+      html += '<b>⛓️ 온체인</b>' + (d.arkham_score ? ' | 아캄 <b>'+d.arkham_score+'점</b>' : '');
+      if (d.smart_money_pct > 0) {
+        const smNames = (d.smart_money_names||[]).slice(0,3).join(', ');
+        html += ' | 💎SM '+d.smart_money_pct+'%' + (smNames ? ' ('+smNames+')' : '');
+      }
+      const net72 = d.net_flow_72h || 0;
+      if (net72 !== 0) {
+        const cls72 = net72 > 0 ? 'positive' : 'negative';
+        html += '<div class="flow-indicator" style="margin-top:4px">72h 순: <span class="'+cls72+'">$'+Math.round(Math.abs(net72)/1000)+'K '+(net72>0?'유출(매집)':'유입(매도)')+'</span></div>';
+      }
+      const wm = d.whale_movements || [];
+      if (wm.length) {
+        html += '<div style="margin-top:4px">';
+        wm.slice(0,3).forEach(w => {
+          const tag = w.is_smart ? '💎' : '🐋';
+          const cls = w.action==='매수' ? 'color:#3fb950' : 'color:#f85149';
+          html += '<span style="margin-right:8px;'+cls+'">'+tag+w.name.substring(0,10)+' '+w.action+' $'+Math.round(w.usd/1000)+'K</span>';
+        });
+        html += '</div>';
+      }
+      (d.onchain_signals||[]).slice(0,4).forEach(s => { html += '<div style="margin-top:2px;color:#8b949e">'+s+'</div>'; });
+      html += '</div>';
+    }
+
+    // MTF
+    if (d.mtf && Object.keys(d.mtf).length) {
+      html += '<table class="mtf-table"><tr><th>타임프레임</th><th>3봉 변화</th><th>거래량</th><th>RSI</th></tr>';
+      for (const [tf, v] of Object.entries(d.mtf).sort()) {
+        html += '<tr><td>'+tf+'</td><td class="'+pctCls(v.change_3)+'">'+pct(v.change_3)+'</td><td>'+v.vol_ratio+'배</td><td>'+(v.rsi||'-')+'</td></tr>';
+      }
+      html += '</table>';
+    }
+
+    html += renderTargets(d.targets);
+    html += '<div style="margin-top:12px;text-align:center;display:flex;gap:8px;justify-content:center">'
+      + '<button onclick="showDeepScan(\''+d.symbol+'\')" style="background:#21262d;color:#58a6ff;border:1px solid #30363d;border-radius:6px;padding:8px 16px;cursor:pointer;font-size:12px">🔬 딥스캔</button>'
+      + '<button onclick="showOnchain(\''+d.symbol+'\')" style="background:#21262d;color:#3fb950;border:1px solid #30363d;border-radius:6px;padding:8px 16px;cursor:pointer;font-size:12px">⛓️ 온체인 상세</button>'
+      + '</div>';
+    document.getElementById('modal-content').innerHTML = html;
+  } catch(e) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">네트워크 오류</p>'; }
+}
+
+async function showDeepScan(symbol) {
+  openModal();
+  document.getElementById('modal-content').innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+symbol+' 딥스캔 중... (비트겟/게이트 월렛 추적)</p></div>';
+  try {
+    const res = await fetch('/api/deepscan/' + symbol);
+    const json = await res.json();
+    if (!json.ok) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">오류: '+json.error+'</p>'; return; }
+    const d = json.data;
+    const grade = d.score < 30 ? '🔴' : d.score < 60 ? '🟡' : d.score < 80 ? '🟢' : '🔥';
+    const metaParts = [d.sector, d.chain].filter(Boolean);
+    const meta = metaParts.length ? ' <span class="coin-meta">' + metaParts.join(' · ') + '</span>' : '';
+
+    let html = '<h2>🔬 ' + d.symbol + ' 딥스캔</h2>' + meta;
+    html += '<div class="advice-box"><div class="advice-dir">' + grade + ' RAVE/LAB 유사도: ' + d.score + '점</div></div>';
+
+    // 체크리스트
+    html += '<div style="margin:10px 0"><b>패턴 체크리스트</b></div>';
+    d.criteria.forEach(c => {
+      const icon = c.met ? '✅' : '❌';
+      html += '<div style="font-size:12px;padding:2px 0">' + icon + ' <b>' + c.name + '</b>: ' + c.detail + '</div>';
+    });
+
+    // 거래소 흐름
+    const ef = d.exchange_flows;
+    if (ef && Object.keys(ef).length) {
+      html += '<div style="margin:12px 0 6px"><b>거래소별 흐름 (7일)</b></div>';
+      for (const [key, data] of Object.entries(ef).sort((a,b) => Math.abs(b[1].net_7d) - Math.abs(a[1].net_7d))) {
+        const net = data.net_7d;
+        const emoji = net > 0 ? '🟢' : '🔴';
+        html += '<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #21262d">';
+        html += emoji + ' <b>' + data.label + '</b> ';
+        html += '유입 $' + Math.round(data.total_in_7d/1000) + 'K | ';
+        html += '유출 $' + Math.round(data.total_out_7d/1000) + 'K | ';
+        html += '<b>순 $' + Math.round(net/1000) + 'K</b>';
+        if (data.cold_in_7d > 0) html += ' | 🧊콜드 $' + Math.round(data.cold_in_7d/1000) + 'K';
+        html += '</div>';
+      }
+    }
+
+    // 상위 엔티티
+    const entities = d.top_entities || [];
+    const nonEx = entities.filter(e => !e.is_exchange).slice(0, 8);
+    if (nonEx.length) {
+      html += '<div style="margin:12px 0 6px"><b>주요 엔티티</b></div>';
+      nonEx.forEach(e => {
+        const net = e.net_7d;
+        const emoji = net > 0 ? '🟢매수' : '🔴매도';
+        html += '<div style="font-size:11px;padding:2px 0">' + emoji + ' ' + e.name.substring(0,20) + ' $' + Math.round(Math.abs(net)/1000) + 'K (' + e.tx_count + '건)</div>';
+      });
+    }
+
+    // 공급 분석
+    if (d.holder_data) {
+      html += '<div style="margin:12px 0 6px"><b>공급 분석</b></div>';
+      html += '<div style="font-size:12px">TOP10: ' + (d.holder_data.top10_concentration||'?') + '% | 거래소: ' + (d.holder_data.exchange_holdings||'?') + '%</div>';
+      if (d.holder_data.smart_money_pct) html += '<div style="font-size:12px">스마트머니: ' + d.holder_data.smart_money_pct + '%</div>';
+    }
+
+    document.getElementById('modal-content').innerHTML = html;
+  } catch(e) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">네트워크 오류</p>'; }
+}
+
+async function showOnchain(symbol) {
+  openModal();
+  document.getElementById('modal-content').innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+symbol+' 온체인 분석 중...</p></div>';
+  try {
+    const res = await fetch('/api/onchain/' + symbol);
+    const json = await res.json();
+    if (!json.ok) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">오류: '+json.error+'</p>'; return; }
+    const d = json.data;
+    const mcapTxt = d.market_cap > 0 ? '$' + (d.market_cap >= 1e9 ? (d.market_cap/1e9).toFixed(2)+'B' : Math.round(d.market_cap/1e6)+'M') : 'N/A';
+    const scoreColor = d.arkham_score > 10 ? '#3fb950' : d.arkham_score < -10 ? '#f85149' : '#e6edf3';
+
+    let html = '<h2>⛓️ ' + d.symbol + ' 온체인 상세</h2>';
+    html += '<div style="color:#8b949e;margin-bottom:8px">시총: '+mcapTxt+' | Arkham: '+(d.has_arkham_data?'✅ 연결':'❌ 없음')+'</div>';
+
+    // 아캄 점수 대형 표시
+    html += '<div style="text-align:center;margin:12px 0;padding:16px;background:#161b22;border-radius:8px;border:1px solid #30363d">';
+    html += '<div style="font-size:32px;font-weight:700;color:'+scoreColor+'">'+d.arkham_score+'</div>';
+    html += '<div style="font-size:11px;color:#8b949e">아캄 점수 (-50 ~ +50)</div>';
+    html += '</div>';
+
+    // 핵심 지표 그리드
+    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">';
+    if (d.top10_concentration != null) {
+      const t10c = d.top10_concentration >= 80 ? '#f85149' : d.top10_concentration >= 60 ? '#d29922' : '#3fb950';
+      html += '<div style="background:#161b22;padding:8px;border-radius:6px;border:1px solid #30363d"><div style="font-size:10px;color:#8b949e">홀더 집중도</div><div style="font-size:18px;font-weight:600;color:'+t10c+'">'+d.top10_concentration+'%</div></div>';
+    }
+    if (d.smart_money_pct > 0) {
+      html += '<div style="background:#161b22;padding:8px;border-radius:6px;border:1px solid #30363d"><div style="font-size:10px;color:#8b949e">스마트머니</div><div style="font-size:18px;font-weight:600;color:#d2a8ff">'+d.smart_money_pct+'%</div>'
+        + (d.smart_money_names.length ? '<div style="font-size:10px;color:#8b949e">'+d.smart_money_names.slice(0,3).join(', ')+'</div>' : '') + '</div>';
+    }
+    const net72 = d.net_flow_72h || 0;
+    const net24 = d.net_flow_24h || 0;
+    const n72c = net72 > 0 ? '#3fb950' : net72 < 0 ? '#f85149' : '#8b949e';
+    const n24c = net24 > 0 ? '#3fb950' : net24 < 0 ? '#f85149' : '#8b949e';
+    html += '<div style="background:#161b22;padding:8px;border-radius:6px;border:1px solid #30363d"><div style="font-size:10px;color:#8b949e">72h 순흐름</div><div style="font-size:18px;font-weight:600;color:'+n72c+'">$'+Math.round(Math.abs(net72)/1000)+'K</div><div style="font-size:10px;color:'+n72c+'">'+(net72>0?'유출(매집)':'유입(매도)')+'</div></div>';
+    html += '<div style="background:#161b22;padding:8px;border-radius:6px;border:1px solid #30363d"><div style="font-size:10px;color:#8b949e">24h 순흐름</div><div style="font-size:18px;font-weight:600;color:'+n24c+'">$'+Math.round(Math.abs(net24)/1000)+'K</div><div style="font-size:10px;color:'+n24c+'">'+(net24>0?'유출(매집)':'유입(매도)')+'</div></div>';
+    html += '</div>';
+
+    // 상태 뱃지
+    html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">';
+    if (d.whale_accumulating) html += '<span class="signal-tag good">🐋 고래매집</span>';
+    if (d.smart_money_buying) html += '<span class="signal-tag smart">💎 SM매수</span>';
+    if (d.smart_money_selling) html += '<span class="signal-tag warn">💎 SM매도</span>';
+    if (d.dump_warning) html += '<span class="signal-tag warn">🚨 덤프경고</span>';
+    html += '</div>';
+
+    // 고래 엔티티 리스트
+    const wm = d.whale_movements || [];
+    if (wm.length) {
+      html += '<div style="margin:10px 0 6px"><b>🐋 고래 엔티티 (72h)</b></div>';
+      wm.forEach((w, i) => {
+        const tag = w.is_smart ? '💎' : '🐋';
+        const cls = w.action === '매수' ? 'color:#3fb950' : 'color:#f85149';
+        html += '<div style="font-size:12px;padding:3px 0;border-bottom:1px solid #21262d">'
+          + (i+1) + '. ' + tag + ' <b>' + w.name.substring(0,15) + '</b> '
+          + '<span style="'+cls+'">' + w.action + ' $' + Math.round(w.usd/1000) + 'K</span>'
+          + ' <span style="color:#8b949e">(' + w.tx_count + '건)</span></div>';
+      });
+    }
+
+    // 아캄 시그널
+    const sigs = d.arkham_signals || [];
+    if (sigs.length) {
+      html += '<div style="margin:10px 0 6px"><b>📋 시그널</b></div>';
+      sigs.forEach(s => { html += '<div style="font-size:11px;padding:2px 0;color:#8b949e">'+s+'</div>'; });
+    }
+
+    // 하단 버튼
+    html += '<div style="margin-top:12px;text-align:center"><button onclick="showDeepScan(\''+d.symbol+'\')" style="background:#21262d;color:#58a6ff;border:1px solid #30363d;border-radius:6px;padding:8px 16px;cursor:pointer;font-size:12px">🔬 딥스캔으로 더 깊게</button></div>';
+
+    document.getElementById('modal-content').innerHTML = html;
+  } catch(e) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">네트워크 오류</p>'; }
+}
+
+async function showPortfolioDetail(symbol) {
+  openModal();
+  document.getElementById('modal-content').innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+symbol+' 포폴 분석 중...</p></div>';
+  try {
+    const res = await fetch('/api/portfolio/' + symbol);
+    const json = await res.json();
+    if (!json.ok) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">'+json.error+'</p>'; return; }
+    const d = json.data;
+    const a = d.advice;
+    const pnlCls = d.pnl >= 0 ? 'up' : 'down';
+
+    let html = '<h2>💼 ' + d.symbol + ' 포트폴리오 분석</h2>' + metaTag(d);
+    html += '<div class="advice-box">';
+    html += '<div style="display:flex;justify-content:space-between;align-items:center">';
+    html += '<div><div class="advice-dir">' + a.emoji + ' ' + a.direction + '</div><div class="advice-detail">' + a.detail + '</div></div>';
+    html += '<div class="pnl-big '+pnlCls+'">' + (d.pnl >= 0 ? '+' : '') + d.pnl + '%</div>';
+    html += '</div>';
+    html += '<div style="font-size:12px;color:#8b949e;margin-top:8px">평단 $' + d.avg_price + ' → 현재 $' + d.price + '</div>';
+    html += '</div>';
+
+    html += '<div class="metrics" style="margin:8px 0">';
+    html += '<div class="metric"><span class="metric-label">단계</span><span>'+(PHASE_EMOJI[d.phase]||'')+' '+(PHASE_NAMES[d.phase]||d.phase)+'</span></div>';
+    html += '<div class="metric"><span class="metric-label">차트</span><span>'+d.chart_score+'점</span></div>';
+    html += '<div class="metric"><span class="metric-label">온체인</span><span>'+d.onchain_score+'점</span></div>';
+    html += '<div class="metric"><span class="metric-label">총점</span><span>'+d.score+'점</span></div>';
+    html += '<div class="metric"><span class="metric-label">방아쇠</span><span>'+d.trigger_score+'점</span></div>';
+    html += '<div class="metric"><span class="metric-label">끝물</span><span>'+d.exhaust_score+'점</span></div>';
+    html += '</div>';
+
+    html += renderTargets(d.targets);
+    document.getElementById('modal-content').innerHTML = html;
+  } catch(e) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">네트워크 오류</p>'; }
+}
+
+// ━━━━━━━━━━ 렌더 함수 ━━━━━━━━━━
+function renderTargets(t) {
+  if (!t) return '';
+  let rows = '<div class="current-mc">시총: $'+t.current_mc+' | 유통량: '+t.circulating+'</div>';
+  rows += '<div class="target-row"><span class="target-label tp1">TP1</span><span class="tp1">$'+t.tp1+' <small>('+pct(t.tp1_pct)+') → $'+t.tp1_mc+'</small></span></div>';
+  rows += '<div class="target-row"><span class="target-label tp2">TP2</span><span class="tp2">$'+t.tp2+' <small>('+pct(t.tp2_pct)+') → $'+t.tp2_mc+'</small></span></div>';
+  rows += '<div class="target-row"><span class="target-label tp3">TP3</span><span class="tp3">$'+t.tp3+' <small>('+pct(t.tp3_pct)+') → $'+t.tp3_mc+'</small></span></div>';
+  if (t.tp4) rows += '<div class="target-row"><span class="target-label tp4">TP4</span><span class="tp4">$'+t.tp4+' <small>('+pct(t.tp4_pct)+') → $'+t.tp4_mc+'</small></span></div>';
+  rows += '<div class="target-row"><span class="target-label sl">SL</span><span class="sl">$'+t.sl+' <small>('+pct(t.sl_pct)+')</small></span></div>';
+  if (t.strategy) rows += '<div class="strategy">' + t.strategy + '</div>';
+  return '<div class="targets">' + rows + '</div>';
+}
+
+function renderSignalTags(c) {
+  const tags = [];
+  if (c.whale_accumulating) tags.push('<span class="signal-tag good">🐋고래매집</span>');
+  if (c.smart_money_buying) tags.push('<span class="signal-tag smart">💎SM매수</span>');
+  if (c.smart_money_selling) tags.push('<span class="signal-tag warn">💎SM매도</span>');
+  if (c.dump_warning) tags.push('<span class="signal-tag warn">🚨거래소입금</span>');
+  if (c.smart_money_pct > 0) tags.push('<span class="signal-tag smart">SM '+c.smart_money_pct+'%</span>');
+  if (c.cvd_direction) tags.push('<span class="signal-tag">CVD '+(c.cvd_direction==='up'?'↑':'↓')+'</span>');
+  if (c.obv_trend === 'accumulation') tags.push('<span class="signal-tag good">OBV매집</span>');
+  const wm = c.whale_movements || [];
+  wm.slice(0,2).forEach(w => {
+    const cls = w.is_smart ? 'smart' : (w.action==='매수'?'good':'warn');
+    tags.push('<span class="signal-tag '+cls+'">'+(w.is_smart?'💎':'🐋')+w.name.substring(0,8)+' '+w.action+' $'+Math.round(w.usd/1000)+'K</span>');
+  });
+  (c.trigger_signals||[]).forEach(s => tags.push('<span class="signal-tag">'+s+'</span>'));
+  return tags.length ? '<div class="signals">' + tags.join('') + '</div>' : '';
+}
+
+function renderOnchainGauge(c) {
+  const chart = Math.min(c.chart_score || 0, 100);
+  const onchain = c.onchain_score || 0;
+  const onchainAbs = Math.min(Math.abs(onchain), 100);
+  const onchainCls = onchain < 0 ? 'onchain negative' : 'onchain';
+  const arkhamBadge = c.has_arkham_data ? '<span class="arkham-badge">Arkham</span>' : '';
+  let flowHtml = '';
+  const net72 = c.net_flow_72h || 0;
+  if (c.has_arkham_data && net72 !== 0) {
+    const dir = net72 > 0 ? 'positive' : 'negative';
+    const label = net72 > 0 ? '유출(매집)' : '유입(매도)';
+    flowHtml = '<div class="flow-indicator">72h 순: <span class="'+dir+'">$'+Math.round(Math.abs(net72)/1000)+'K '+label+'</span>'
+             + (c.arkham_score ? ' | 아캄: <b>'+c.arkham_score+'점</b>' : '') + '</div>';
+  }
+  return '<div class="onchain-gauge">'
+    + '<span class="gauge-label">차트 '+chart+arkhamBadge+'</span>'
+    + '<div class="gauge-bar"><div class="gauge-fill chart" style="width:'+chart+'%"></div></div>'
+    + '<span class="gauge-label">온체인 '+onchain+'</span>'
+    + '<div class="gauge-bar"><div class="gauge-fill '+onchainCls+'" style="width:'+onchainAbs+'%"></div></div>'
+    + '</div>' + flowHtml;
+}
+
+function gradeColor(g) {
+  if (!g) return '#8b949e';
+  if (g.startsWith('A')) return '#3fb950';
+  if (g.startsWith('B')) return '#58a6ff';
+  if (g === 'C+') return '#d29922';
+  return '#8b949e';
+}
+
+function renderCard(c) {
+  const ph = c.phase;
+  const secondTag = c.is_second ? '<span class="second-tag">2차</span>' : '';
+  const grade = c.entry_grade || '';
+  // A등급이지만 아직 2회 확인 안 됐으면 황색 대신 점선 테두리 배지로 표시
+  const gradeUnconfirmed = grade === 'A' && !c.grade_confirmed;
+  const gradeBadge = grade
+    ? gradeUnconfirmed
+      ? '<span title="이전 스캔 대비 첫 A등급 — 다음 스캔 유지 시 확정" style="background:transparent;color:#e3b341;border:1.5px dashed #e3b341;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px">A*</span>'
+      : '<span style="background:'+gradeColor(grade)+';color:#0d1117;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px">'+grade+'</span>'
+    : '';
+  const convBadge = c.convergence ? '<span style="background:#f0883e;color:#0d1117;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px">💥수렴</span>' : '';
+  const oiBadge   = c.oi_anomaly ? '<span style="background:#388bfd;color:#0d1117;border-radius:4px;padding:1px 5px;font-size:10px;margin-left:4px">OI이상</span>' : '';
+  const alphaBadge = c.is_alpha ? '<span style="background:#f0883e;color:#0d1117;border-radius:4px;padding:1px 5px;font-size:10px;margin-left:4px">🔶Alpha</span>' : '';
+  const socialBadge = c.social_spike ? '<span style="background:#d2a8ff;color:#0d1117;border-radius:4px;padding:1px 5px;font-size:10px;margin-left:4px">📢소셜</span>' : '';
+  // 설거지 코인 경고: ATH 1B+ 갔다가 -70%+ 하락
+  const washedBadge = c.is_washed_out
+    ? '<span title="ATH 시총 '+(c.ath_mcap_est>=1e9?(c.ath_mcap_est/1e9).toFixed(1)+'B':'?')+'달성 후 대폭 하락 — 봇 매수 차단됨" style="background:#f8514920;color:#f85149;border:1px solid #f8514940;border-radius:4px;padding:1px 5px;font-size:10px;margin-left:4px">🚫설거지</span>'
+    : '';
+  let scoreLine = '차트 '+c.chart_score+' | 온체인 '+c.onchain_score+' | 총 '+c.score+'점';
+  if (ph === 'trigger') scoreLine = '방아쇠 '+c.trigger_score+'점 | 타이밍 '+(c.entry_timing_score||0)+'pt';
+  if (c.exhaust_score > 40) scoreLine += ' | 끝물 '+c.exhaust_score;
+  const adviceLine = c.entry_advice ? '<div style="font-size:11px;color:'+gradeColor(grade)+';margin-top:3px">💡 '+c.entry_advice+'</div>' : '';
+  const momentumLine = (c.momentum_signals||[]).length ? '<div style="font-size:11px;color:#f0883e;margin-top:2px">⚡ '+(c.momentum_signals||[]).slice(0,2).join(' | ')+'</div>' : '';
+  const transLine = c.phase_transition ? '<div style="font-size:11px;color:#d2a8ff;margin-top:2px">🔄 '+c.phase_transition+'</div>' : '';
+  const leadLine = c.lead_signal ? '<div style="font-size:11px;color:#56d364;margin-top:2px">'+c.lead_signal+'</div>' : '';
+
+  return '<div class="card '+ph+'" onclick="showCoinDetail(\''+c.symbol+'\')">' +
+    '<div class="card-header"><div><span class="coin-name">'+c.symbol+'</span>'+gradeBadge+alphaBadge+socialBadge+convBadge+oiBadge+secondTag+' '+metaTag(c)+'</div>' +
+    '<span class="phase-badge phase-'+ph+'">'+(PHASE_EMOJI[ph]||'')+' '+(PHASE_NAMES[ph]||ph)+'</span></div>' +
+    '<div class="price-row"><span class="price">$'+c.price+'</span>' +
+    '<span class="change '+pctCls(c.change_24h)+'">'+pct(c.change_24h)+' 24h</span>' +
+    '<span class="change '+pctCls(c.change_7d)+'">'+pct(c.change_7d)+' 7d</span>' +
+    (c.change_30d != null ? '<span class="change '+pctCls(c.change_30d)+'">'+pct(c.change_30d)+' 30d</span>' : '') +
+    '</div>' +
+    (c.recent_high && c.recent_high !== '?' ? '<div style="font-size:11px;color:#8b949e;margin-bottom:4px">30d 고점: $'+c.recent_high+'</div>' : '') +
+    '<div class="metrics">' +
+    '<div class="metric"><span class="metric-label">펀딩</span><span class="metric-value '+( c.funding >= 0.001?'down': c.funding <= -0.0003?'up':'' )+'">'+c.funding+'</span></div>' +
+    '<div class="metric"><span class="metric-label">롱비율</span><span class="metric-value '+(c.long_ratio > 55?'down': c.long_ratio < 45?'up':'')+'">'+c.long_ratio+'%</span></div>' +
+    '<div class="metric"><span class="metric-label">OI변화</span><span class="metric-value '+(c.oi_change > 5?'up': c.oi_change < -5?'down':'')+'">'+pct(c.oi_change)+'</span></div>' +
+    (c.rsi ? '<div class="metric"><span class="metric-label">RSI</span><span class="metric-value '+(c.rsi<35?'up':c.rsi>70?'down':'')+'">'+c.rsi+'</span></div>' : '') +
+    '</div>' +
+    renderOnchainGauge(c) +
+    '<div style="font-size:11px;color:#8b949e;margin-bottom:4px">'+scoreLine+'</div>' +
+    renderSignalTags(c) +
+    leadLine + transLine + momentumLine + adviceLine +
+    renderTargets(c.targets) +
+    '</div>';
+}
+
+function renderEntryCard(c) {
+  const sigs = (c.trigger_signals||[]).slice(0,2).join(' | ');
+  const tp = c.targets ? 'TP1 +'+c.targets.tp1_pct+'% | SL '+c.targets.sl_pct+'%' : '';
+  return '<div class="entry-card" onclick="showCoinDetail(\''+c.symbol+'\')">' +
+    '<div class="entry-header"><span class="entry-sym">'+c.symbol+' '+metaTag(c)+'</span><span class="entry-score">방아쇠 '+c.trigger_score+'점'+(c.is_second?' 🔄2차':'')+'</span></div>' +
+    '<div class="entry-price">$'+c.price+' <span class="change '+pctCls(c.change_24h)+'">'+pct(c.change_24h)+'</span></div>' +
+    (tp ? '<div class="entry-tp">'+tp+'</div>' : '') +
+    (sigs ? '<div class="entry-signals">'+sigs+'</div>' : '') +
+    '</div>';
+}
+
+// ━━━━━━━━━━ 가격 갱신 (1분마다) ━━━━━━━━━━
+const COIN_LABELS = {BTC:'₿ BTC', ETH:'Ξ ETH', SOL:'◎ SOL', SUI:'SUI', TON:'TON'};
+
+function _fmtHeaderPrice(sym, p) {
+  if (!p) return;
+  const el = document.getElementById('hdr-' + sym.toLowerCase());
+  if (!el) return;
+  const priceStr = sym === 'BTC'
+    ? '$' + Number(p.price).toLocaleString('en-US', {maximumFractionDigits:0})
+    : p.price >= 1 ? '$' + Number(p.price).toLocaleString('en-US', {maximumFractionDigits:2})
+    : '$' + p.price;
+  const chgCls = p.change >= 0 ? 'up' : 'down';
+  el.innerHTML = '<span class="hp-sym">'+sym+'</span><span class="hp-val">'+priceStr+'</span>'
+    + '<span class="hp-chg '+chgCls+'">'+(p.change>=0?'+':'')+p.change+'%</span>';
+}
+
+async function refreshPrices() {
+  try {
+    const res = await fetch('/api/prices');
+    const data = await res.json();
+    const prices = data.prices || {};
+    const m = data.market || {};
+
+    // 가격 카드
+    const coins = ['BTC','ETH','SOL','SUI','TON'];
+    let pgHtml = '';
+    for (const sym of coins) {
+      const p = prices[sym];
+      if (!p) continue;
+      const chg = p.change || 0;
+      const cls = chg >= 0 ? 'up' : 'down';
+      const extraClass = sym === 'BTC' ? ' btc-card' : sym === 'ETH' ? ' eth-card' : '';
+      const priceVal = parseFloat(p.price) || 0;
+      const priceStr = sym === 'BTC'
+        ? '$' + priceVal.toLocaleString('en-US', {maximumFractionDigits:0})
+        : priceVal >= 1 ? '$' + priceVal.toLocaleString('en-US', {maximumFractionDigits:2})
+        : '$' + priceVal.toFixed(4);
+      const chgSign = chg >= 0 ? '+' : '';
+      pgHtml += '<div class="price-card'+extraClass+'">'
+             + '<div class="pc-label">'+COIN_LABELS[sym]+'</div>'
+             + '<div class="pc-value">'+priceStr+'</div>'
+             + '<div class="pc-change '+cls+'">'+chgSign+chg+'% <span style="font-size:10px;color:#8b949e">24h</span></div></div>';
+    }
+    const pgEl = document.getElementById('price-grid');
+    if (pgHtml) {
+      pgEl.innerHTML = pgHtml;
+    } else {
+      pgEl.innerHTML = '<div class="empty" style="padding:16px">가격 데이터 수신 실패 — 잠시 후 자동 재시도</div>';
+    }
+
+    // ── 헤더 티커 업데이트 ──
+    _fmtHeaderPrice('BTC', prices['BTC']);
+    _fmtHeaderPrice('ETH', prices['ETH']);
+    _fmtHeaderPrice('SOL', prices['SOL']);
+
+    // ── 시장 요약 바 (ROW 1) ──
+    if (m.btc_dominance) {
+      const bdc = m.btc_dom_change_24h;
+      document.getElementById('msb-btc-dom').textContent = m.btc_dominance + '%';
+      document.getElementById('msb-btc-dom-chg').innerHTML = bdc != null
+        ? '<span class="'+pctCls(bdc)+'">'+pct(bdc)+'</span>' : '';
+    }
+    if (m.usdt_dominance != null) {
+      document.getElementById('msb-usdt-dom').textContent = m.usdt_dominance + '%';
+    }
+    if (m.alt_season_index != null) {
+      const ai = m.alt_season_index;
+      const ac = ai >= 60 ? '#3fb950' : ai >= 40 ? '#e3b341' : '#f85149';
+      const altLabel = ai >= 75 ? '알트시즌 🔥' : ai >= 50 ? '알트상승 📈' : ai >= 25 ? '중립 ➡️' : 'BTC시즌 🔵';
+      // 히스토리에서 어제/지난주 비교
+      const hist = m.alt_season_history || [];
+      let histNote = '';
+      if (hist.length >= 2) {
+        // 가장 오래된 값 (약 3.5시간 전 = 7포인트 × 30분)
+        const oldest = hist[0];
+        const oldIdx = oldest.idx;
+        const diff = ai - oldIdx;
+        const diffStr = (diff >= 0 ? '▲+' : '▼') + diff;
+        const diffCol = diff > 0 ? '#3fb950' : diff < 0 ? '#f85149' : '#8b949e';
+        const hoursAgo = Math.round((Date.now()/1000 - oldest.ts) / 3600);
+        histNote = ' <span style="font-size:9px;color:'+diffCol+'">'+diffStr+' vs '+hoursAgo+'h전</span>';
+      }
+      document.getElementById('msb-alt').innerHTML = '<span style="color:'+ac+'">'+ai+'</span>';
+      document.getElementById('msb-alt-label').innerHTML = altLabel + histNote;
+      // 헤더 알트시즌 인덱스
+      const hdrAlt = document.getElementById('hdr-alt-idx');
+      if (hdrAlt) hdrAlt.innerHTML = '<span class="hp-sym">알트시즌</span><span class="hp-val" style="color:'+ac+'">'+ai+'</span>';
+    }
+    if (m.total_market_cap) {
+      document.getElementById('msb-total').textContent = '$' + m.total_market_cap;
+      document.getElementById('msb-total-chg').innerHTML = m.total_mc_change_24h != null
+        ? '<span class="'+pctCls(m.total_mc_change_24h)+'">'+pct(m.total_mc_change_24h)+' 24h</span>' : '';
+    }
+    if (m.fear_greed != null) {
+      const fg = m.fear_greed;
+      const fgPrev = m.fear_greed_yesterday;
+      const fgColor = fg >= 75 ? '#f0883e' : fg >= 55 ? '#d29922' : fg >= 45 ? '#e6edf3' : fg >= 25 ? '#3fb950' : '#f85149';
+      const fgLabel = m.fear_greed_label || '';
+      document.getElementById('msb-fg-val').innerHTML = '<span style="color:'+fgColor+'">'+fg+'</span>';
+      document.getElementById('msb-fg-label').textContent = fgLabel + (fgPrev != null ? ' (전:'+ fgPrev +')' : '');
+      // 헤더 F&G
+      const hdrFg = document.getElementById('hdr-fg');
+      if (hdrFg) hdrFg.innerHTML = '<span class="hp-sym">F&G</span><span class="hp-val" style="color:'+fgColor+'">'+fg+'</span><span class="hp-chg" style="color:#8b949e"> '+fgLabel+'</span>';
+    }
+
+    // 급등락 히스토리
+    const alerts = data.alerts || [];
+    document.getElementById('cnt-alerts').textContent = alerts.length;
+    if (alerts.length) {
+      const typeCls = {surge:'surge', rise:'rise', crash:'crash', drop:'drop'};
+      document.getElementById('alert-list').innerHTML = alerts.map(a =>
+        '<div class="alert-item" onclick="showCoinDetail(\''+a.symbol+'\')">'
+        + '<span class="alert-sym '+typeCls[a.type]+'">'+a.symbol+'</span>'
+        + '<span class="alert-type">'+a.label+'</span>'
+        + '<span class="alert-price">$'+a.price+'  '
+        +   '<span class="'+(a.change>=0?'up':'down')+'">'+pct(a.change)+'/1분</span></span>'
+        + '<span class="alert-time">'+a.mins_ago+'분 전</span>'
+        + '</div>'
+      ).join('');
+    } else {
+      document.getElementById('alert-list').innerHTML = '<div class="empty">기록 없음 (워치리스트 코인 감시 중)</div>';
+    }
+
+    // 업데이트 시간
+    const now = new Date();
+    document.getElementById('price-update-time').textContent = '가격 업데이트: ' + now.toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  } catch(e) {
+    console.error('price fetch error', e);
+  }
+}
+
+// ━━━━━━━━━━ 메인 데이터 로드 ━━━━━━━━━━
+async function refresh() {
+  try {
+    const res = await fetch('/api/state');
+    const data = await res.json();
+    window._lastStateData = data;  // 백테스트 PnL 계산용 캐시
+
+    // 메타
+    const lastScan = data.last_scan || '대기 중';
+    document.getElementById('meta').innerHTML = '스캔 '+data.scan_count+'회 | '+lastScan;
+
+    // 탭 카운트
+    document.getElementById('cnt-trigger').textContent = data.trigger.length;
+    document.getElementById('cnt-pumping').textContent = data.pumping.length;
+    document.getElementById('cnt-bottom').textContent = data.bottom.length;
+    document.getElementById('cnt-trigger2').textContent = data.trigger.length;
+    document.getElementById('cnt-pumping2').textContent = data.pumping.length;
+    document.getElementById('cnt-bottom2').textContent = data.bottom.length;
+
+    // ── 스캔 개요 (ROW 4) ──
+    const totalScanned = data.trigger.length + data.pumping.length + data.bottom.length
+                       + (data.exhausted||[]).length + (data.crashing||[]).length;
+    document.getElementById('cnt-scanned').textContent = totalScanned + '개';
+    const phaseChips = [
+      { label: '🔵 바닥', count: data.bottom.length, color: '#58a6ff' },
+      { label: '🟡 방아쇠', count: data.trigger.length, color: '#e3b341' },
+      { label: '🟢 펌핑', count: data.pumping.length, color: '#3fb950' },
+      { label: '🔴 끝물', count: (data.exhausted||[]).length, color: '#f85149' },
+      { label: '💥 급락', count: (data.crashing||[]).length, color: '#da3633' },
+    ];
+    document.getElementById('overview-chips').innerHTML = phaseChips.map(c =>
+      '<div class="ov-chip"><div class="ovc-label">'+c.label+'</div>'
+      + '<div class="ovc-value" style="color:'+c.color+'">'+c.count+'</div></div>'
+    ).join('');
+
+    // ── 진입 추천 (2-2: 카드 스타일 통일) ──
+    const entries = data.entry_recommendations || [];
+    document.getElementById('cnt-entry').textContent = entries.length;
+    document.getElementById('cnt-entry-tab').textContent = entries.length;
+    document.getElementById('entry-cards').innerHTML = entries.length
+      ? entries.map(c => renderCard(c)).join('')
+      : '<div class="empty">현재 진입 추천 코인 없음</div>';
+
+    // ── 시간대별 랭킹 ──
+    const ranks = data.timeframe_rankings || {};
+    const tfOrder = ['15m','1h','4h','24h'];
+    const hasRank = tfOrder.some(tf => ranks[tf]);
+    if (hasRank) {
+      let rkHtml = '';
+      let rank_i = 0;
+      for (const tf of tfOrder) {
+        const r = ranks[tf];
+        if (!r) continue;
+        rank_i++;
+        let rows = '';
+        const items = [
+          ...(r.up||[]).map(([sym,p]) => ({sym, p: +p, dir: 'pos'})),
+          ...(r.down||[]).map(([sym,p]) => ({sym, p: +p, dir: 'neg'})),
+        ].sort((a,b) => Math.abs(b.p) - Math.abs(a.p)).slice(0,5);
+        if (items.length) {
+          rows = items.map((it, idx) => {
+            const sign = it.dir==='pos' ? '+' : '';
+            return '<div class="ranking-row" onclick="showTiming(\''+it.sym+'\')" style="cursor:pointer">' +
+              '<span class="ranking-rank">'+(idx+1)+'</span>' +
+              '<span class="ranking-sym">'+it.sym+'</span>' +
+              '<span class="ranking-tf">'+TF_LABELS[tf]+'</span>' +
+              '<span class="ranking-chg '+it.dir+'">'+sign+it.p+'%</span>' +
+              '</div>';
+          }).join('');
+        } else {
+          rows = '<div class="empty">데이터 없음</div>';
+        }
+        rkHtml += '<div class="ranking-box"><h3>'+TF_LABELS[tf]+' 변동 TOP</h3>'+rows+'</div>';
+      }
+      document.getElementById('ranking-grid').innerHTML = rkHtml || '<div class="empty">데이터 대기 중...</div>';
+    }
+
+    // ── 끝물 ──
+    document.getElementById('cnt-exhaust').textContent = data.exhausted.length;
+    if (data.exhausted.length) {
+      document.getElementById('exhaust-content').innerHTML = '<div class="exhaust-bar">' +
+        data.exhausted.map(c =>
+          '<div class="exhaust-item" onclick="showCoinDetail(\''+c.symbol+'\')">' +
+          '<span class="exhaust-sym">'+c.symbol+'</span>' +
+          '<span>$'+c.price+'</span>' +
+          '<span class="exhaust-signals">'+(c.exhaust_signals||[]).join(' | ')+'</span>' +
+          '<span class="down">'+c.exhaust_score+'점</span></div>'
+        ).join('') + '</div>';
+    } else {
+      document.getElementById('exhaust-content').innerHTML = '<div class="empty">끝물 코인 없음</div>';
+    }
+
+    // ── 급락 ──
+    document.getElementById('cnt-crash').textContent = (data.crashing||[]).length;
+    if ((data.crashing||[]).length) {
+      document.getElementById('crash-cards').innerHTML = data.crashing.map(c =>
+        '<div class="crash-card" onclick="showCoinDetail(\''+c.symbol+'\')">' +
+        '<div class="crash-header"><span class="crash-sym">'+c.symbol+' '+metaTag(c)+'</span><span class="crash-phase">'+(c.crash_name||'')+'</span></div>' +
+        '<div class="crash-price">$'+c.price+' <span class="change down">'+pct(c.change_24h)+'</span></div></div>'
+      ).join('');
+    } else {
+      document.getElementById('crash-cards').innerHTML = '<div class="empty">급락 코인 없음</div>';
+    }
+
+    // ── 롱숏 TOP5 ──
+    const lt = data.long_top || [], st = data.short_top || [];
+    const mkTop5Rows = (items, dir) => items.slice(0,5).map(([sym,lr], idx) => {
+      const pct_val = (lr*100).toFixed(1);
+      const barW = Math.min(100, Math.round(Math.abs((lr-0.5)*200)));
+      return '<div class="top5-row" onclick="showTiming(\''+sym+'\')" style="cursor:pointer">' +
+        '<span class="top5-rank">'+(idx+1)+'</span>' +
+        '<span class="top5-sym">'+sym+'</span>' +
+        '<div class="top5-bar-wrap"><div class="top5-bar '+dir+'" style="width:'+barW+'%"></div></div>' +
+        '<span class="top5-pct '+dir+'">'+pct_val+'%</span>' +
+        '</div>';
+    }).join('');
+    if (lt.length || st.length) {
+      document.getElementById('top5-content').innerHTML =
+        '<div class="top5-section">' +
+        '<div class="top5-box"><h3>🔴 롱 과밀 (롱비율 높음)</h3>'+(lt.length ? mkTop5Rows(lt,'long') : '<div class="empty">없음</div>')+'</div>' +
+        '<div class="top5-box"><h3>🟢 숏 과밀 (숏비율 높음)</h3>'+(st.length ? mkTop5Rows(st,'short') : '<div class="empty">없음</div>')+'</div>' +
+        '</div>';
+    } else {
+      document.getElementById('top5-content').innerHTML = '<div class="empty">데이터 없음</div>';
+    }
+
+    // ── 워치리스트 ──
+    const wl = data.watchlist || [];
+    document.getElementById('cnt-watch').textContent = wl.length;
+    const phColors = { bottom:'#58a6ff', trigger:'#e3b341', pump_early:'#3fb950', pump_mid:'#f0883e', pump_late:'#f85149' };
+    document.getElementById('watchlist-content').innerHTML = wl.length
+      ? wl.map(w => {
+          const color = phColors[w.phase] || '#8b949e';
+          const tp = w.tp1 ? '<div class="watch-tp">TP1 $'+w.tp1+' | SL $'+w.sl+'</div>' : '';
+          return '<div class="watch-item" onclick="showCoinDetail(\''+w.symbol+'\')">' +
+            '<div class="watch-header"><span class="watch-sym" style="color:'+color+'">'+w.symbol+'</span><span class="watch-phase">'+w.phase_name+'</span></div>' +
+            '<div class="watch-price"><span>$'+w.price+'</span><span>고점 $'+w.peak+'</span><span>'+w.minutes+'분</span></div>' + tp + '</div>';
+        }).join('')
+      : '<div class="empty">감시 중인 코인 없음</div>';
+
+    // ── 방아쇠/펌핑/바닥 탭 내용 ──
+    document.getElementById('trigger-cards').innerHTML = data.trigger.length
+      ? data.trigger.map(renderCard).join('')
+      : '<div class="empty">방아쇠 코인 없음</div>';
+    document.getElementById('pumping-cards').innerHTML = data.pumping.length
+      ? data.pumping.map(renderCard).join('')
+      : '<div class="empty">펌핑 중인 코인 없음</div>';
+    document.getElementById('bottom-cards').innerHTML = data.bottom.length
+      ? data.bottom.map(renderCard).join('')
+      : '<div class="empty">바닥 코인 없음</div>';
+
+    // ── 수렴 탭: convergence 있는 코인 모아서 표시 ──
+    const allCoins = [...data.bottom, ...data.trigger, ...data.pumping,
+                      ...(data.exhausted||[]), ...(data.crashing||[])];
+    const convCoins = allCoins.filter(c => c.convergence);
+    const cntConv = convCoins.length;
+    document.getElementById('cnt-convergence').textContent = cntConv;
+    document.getElementById('cnt-conv2').textContent = cntConv;
+    renderConvergenceTab(convCoins);
+
+    // ── 브리핑 표시 — /api/briefing 별도 호출 ──
+    refreshBriefingCard();
+
+  } catch(e) { console.error('fetch error', e); }
+}
+
+// ━━━━━━━━━━ 브리핑 카드 렌더링 ━━━━━━━━━━
+async function refreshBriefingCard() {
+  try {
+    const res = await fetch('/api/briefing');
+    const json = res.ok ? await res.json() : {};
+    if (!json.ok || !json.data) { renderBriefingCard(null, null); return; }
+    renderBriefingCard(json.data, json.ago_minutes);
+  } catch(e) {}
+}
+
+function renderBriefingCard(d, agoMin) {
+  const section = document.getElementById('section-briefing');
+  const body    = document.getElementById('briefing-body');
+  const genEl   = document.getElementById('briefing-gen-time');
+  if (!section || !body) return;
+  section.style.display = '';
+  if (!d) { body.innerHTML = '<div class="empty">브리핑 준비 중 — 6시간마다 자동 생성</div>'; return; }
+  if (genEl) {
+    const ago = agoMin != null
+      ? (agoMin < 60 ? agoMin + '분 전 생성' : Math.floor(agoMin/60) + '시간 전 생성')
+      : '';
+    genEl.textContent = ago;
+  }
+
+  const fmtMc = v => !v ? '?' : v >= 1e9 ? '$' + (v/1e9).toFixed(2) + 'B' : '$' + Math.round(v/1e6) + 'M';
+  const fmtChg = v => { const s = v >= 0 ? '+' : ''; return '<span style="color:'+(v>=0?'#3fb950':'#f85149')+'">' + s + v.toFixed(1) + '%</span>'; };
+  const gradeCss = g => {
+    if (!g) return '#8b949e';
+    if (g.startsWith('A')) return '#3fb950';
+    if (g.startsWith('B')) return '#58a6ff';
+    if (g.startsWith('C')) return '#e3b341';
+    return '#8b949e';
+  };
+
+  let html = '';
+
+  // ── 시장 스냅샷 ──
+  const mkt = d.market || {};
+  const chips = [];
+  if (mkt.btc_dominance) chips.push({label:'BTC도미', value: mkt.btc_dominance.toFixed(1)+'%', color:'#f7931a'});
+  if (mkt.fear_greed != null) chips.push({label:'공포/탐욕', value: mkt.fear_greed + ' ' + (mkt.fear_greed_label||''), color: mkt.fear_greed>=50?'#3fb950':'#f85149'});
+  if (mkt.total_market_cap) chips.push({label:'전체 시총', value: mkt.total_market_cap>=1e12 ? '$'+(mkt.total_market_cap/1e12).toFixed(2)+'T' : '$'+(mkt.total_market_cap/1e9).toFixed(0)+'B', color:'#58a6ff'});
+  if (chips.length) {
+    html += '<div class="bf-market-chips">' +
+      chips.map(c => '<div class="bf-chip"><div class="bfc-label">' + c.label + '</div>'
+        + '<div class="bfc-value" style="color:' + c.color + '">' + c.value + '</div></div>').join('') +
+      '</div>';
+  }
+
+  // ── 봇 현황 ──
+  const bot = d.bot || {};
+  if (bot.open_count != null) {
+    const retColor = (bot.capital_return_pct||0) >= 0 ? '#3fb950' : '#f85149';
+    const retSign  = (bot.capital_return_pct||0) >= 0 ? '+' : '';
+    html += '<div class="bf-bot-row">'
+      + '<div class="bf-bot-stat"><div class="bbs-label">포지션</div><div class="bbs-value">' + bot.open_count + '개</div></div>'
+      + '<div class="bf-bot-stat"><div class="bbs-label">청산</div><div class="bbs-value">' + (bot.total_closed||0) + '건</div></div>'
+      + (bot.total_closed > 0
+        ? '<div class="bf-bot-stat"><div class="bbs-label">승률</div><div class="bbs-value" style="color:#58a6ff">' + bot.win_rate + '%</div></div>'
+          + '<div class="bf-bot-stat"><div class="bbs-label">누적PnL</div><div class="bbs-value" style="color:' + ((bot.total_pnl||0)>=0?'#3fb950':'#f85149') + '">'
+          + ((bot.total_pnl||0)>=0?'+':'') + (bot.total_pnl||0).toFixed(1) + '%</div></div>'
+        : '')
+      + '<div class="bf-bot-stat"><div class="bbs-label">자본</div><div class="bbs-value">$' + Math.round(bot.capital||0) + '</div></div>'
+      + '<div class="bf-bot-stat"><div class="bbs-label">수익률</div><div class="bbs-value" style="color:'+retColor+'">' + retSign + (bot.capital_return_pct||0).toFixed(1) + '%</div></div>'
+      + '</div>';
+    if ((bot.open_trades||[]).length) {
+      html += '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:11px;color:#8b949e">'
+        + '보유 중: ' + bot.open_trades.map(t =>
+            '<span style="color:#e6edf3;font-weight:600">' + t.symbol + '</span>'
+            + ' [<span style="color:' + gradeCss(t.grade) + '">' + t.grade + '</span>] '
+            + t.age_h + 'h').join('  ·  ')
+        + '</div>';
+    }
+  }
+
+  // ── 등급 분포 ──
+  const scan = d.scan || {};
+  const gdist = scan.grade_dist || {};
+  const gdKeys = Object.keys(gdist).sort();
+  if (gdKeys.length) {
+    html += '<div class="bf-grade-row">'
+      + '<span style="font-size:11px;color:#8b949e;margin-right:4px">등급:</span>'
+      + gdKeys.map(g => '<span class="bf-grade-badge" style="background:' + gradeCss(g) + '22;color:' + gradeCss(g) + ';border:1px solid ' + gradeCss(g) + '44">' + g + ' ' + gdist[g] + '</span>').join('')
+      + '<span style="font-size:11px;color:#8b949e;margin-left:auto">총 ' + (scan.total||0) + '개 스캔</span>'
+      + '</div>';
+  }
+
+  // ── 2열: 방아쇠 + 바닥 ──
+  let trigHtml = '', botHtml = '';
+  if ((d.top_triggers||[]).length) {
+    trigHtml = '<div class="bf-section"><div class="bf-section-title">🟡 방아쇠 코인</div>'
+      + d.top_triggers.slice(0,6).map(c => {
+          const conv = c.convergence ? ' <span style="color:#f85149;font-size:10px">💥수렴</span>' : '';
+          const conf = c.grade_confirmed ? ' <span style="color:#3fb950;font-size:10px">✓</span>' : '';
+          return '<div class="bf-coin-row">'
+            + '<span class="bf-grade-badge" style="background:'+gradeCss(c.grade)+'22;color:'+gradeCss(c.grade)+';font-size:10px;padding:1px 5px">' + c.grade + '</span>'
+            + '<span class="bf-coin-sym" onclick="showCoinDetail(\''+c.symbol+'\')" style="cursor:pointer;color:#58a6ff">' + c.symbol + '</span>'
+            + '<span class="bf-coin-score">' + c.score + 'pt</span>'
+            + fmtChg(c.change_24h)
+            + '<span style="font-size:10px;color:#8b949e;margin-left:auto">' + fmtMc(c.market_cap) + '</span>'
+            + conv + conf + '</div>'
+            + (c.signals && c.signals.length
+              ? '<div style="padding:0 0 4px 6px;font-size:10px;color:#6e7681">' + c.signals.join(' · ') + '</div>'
+              : '');
+        }).join('')
+      + '</div>';
+  }
+  if ((d.top_bottoms||[]).length) {
+    botHtml = '<div class="bf-section"><div class="bf-section-title">🔵 바닥 주목</div>'
+      + d.top_bottoms.slice(0,5).map(c =>
+          '<div class="bf-coin-row">'
+          + '<span class="bf-grade-badge" style="background:'+gradeCss(c.grade)+'22;color:'+gradeCss(c.grade)+';font-size:10px;padding:1px 5px">' + (c.grade||'–') + '</span>'
+          + '<span class="bf-coin-sym" onclick="showCoinDetail(\''+c.symbol+'\')" style="cursor:pointer;color:#58a6ff">' + c.symbol + '</span>'
+          + '<span class="bf-coin-score">' + c.score + 'pt</span>'
+          + fmtChg(c.change_24h)
+          + '<span style="font-size:10px;color:#8b949e;margin-left:auto">' + fmtMc(c.market_cap) + '</span>'
+          + '</div>').join('')
+      + '</div>';
+  }
+  if (trigHtml || botHtml) {
+    html += '<div class="bf-grid2">' + (trigHtml||'<div></div>') + (botHtml||'<div></div>') + '</div>';
+  }
+
+  // ── 2열: 펌핑 중 + 끝물 경고 ──
+  let pumpHtml = '', exHtml = '';
+  if ((d.pumping||[]).length) {
+    pumpHtml = '<div class="bf-section"><div class="bf-section-title">🚀 펌핑 중</div>'
+      + d.pumping.slice(0,4).map(c =>
+          '<div class="bf-coin-row">'
+          + '<span class="bf-coin-sym" onclick="showCoinDetail(\''+c.symbol+'\')" style="cursor:pointer;color:#58a6ff">' + c.symbol + '</span>'
+          + fmtChg(c.change_24h)
+          + '<span style="font-size:10px;color:#8b949e;margin-left:auto">' + c.phase + '</span>'
+          + '</div>').join('')
+      + '</div>';
+  }
+  if ((d.exhausted||[]).length) {
+    exHtml = '<div class="bf-section"><div class="bf-section-title">🔴 끝물 경고</div>'
+      + d.exhausted.slice(0,4).map(c =>
+          '<div class="bf-coin-row">'
+          + '<span class="bf-coin-sym" onclick="showCoinDetail(\''+c.symbol+'\')" style="cursor:pointer;color:#f85149">' + c.symbol + '</span>'
+          + '<span class="bf-coin-score">' + c.exhaust_score + 'pt</span>'
+          + fmtChg(c.change_24h)
+          + (c.reason ? '<span style="font-size:10px;color:#6e7681;margin-left:4px">' + c.reason + '</span>' : '')
+          + '</div>').join('')
+      + '</div>';
+  }
+  if (pumpHtml || exHtml) {
+    html += '<div class="bf-grid2">' + (pumpHtml||'<div></div>') + (exHtml||'<div></div>') + '</div>';
+  }
+
+  // ── 2열: 핫 섹터 + 소셜 급증 ──
+  let secHtml = '', socialHtml = '';
+  if ((d.hot_sectors||[]).length) {
+    secHtml = '<div class="bf-section"><div class="bf-section-title">🔥 핫 섹터</div>'
+      + d.hot_sectors.slice(0,4).map(s =>
+          '<div class="bf-coin-row" style="flex-wrap:wrap">'
+          + '<span style="font-weight:600;color:#e3b341;min-width:80px;font-size:11px">' + s.sector.slice(0,14) + '</span>'
+          + '<span style="font-size:10px;color:#58a6ff">' + s.avg_score + 'pt avg</span>'
+          + '<span style="font-size:10px;color:#8b949e;margin-left:auto">' + (s.top_coins||[]).join(', ') + '</span>'
+          + '</div>').join('')
+      + '</div>';
+  }
+  if ((d.social_hot||[]).length) {
+    socialHtml = '<div class="bf-section"><div class="bf-section-title">📢 소셜 급증</div>'
+      + d.social_hot.slice(0,4).map(c =>
+          '<div class="bf-coin-row">'
+          + '<span class="bf-coin-sym" onclick="showCoinDetail(\''+c.symbol+'\')" style="cursor:pointer;color:#58a6ff">' + c.symbol + '</span>'
+          + '<span style="color:#3fb950;font-size:11px">+' + c.social_chg + '%</span>'
+          + '<span style="font-size:10px;color:#8b949e;margin-left:auto">Galaxy ' + c.galaxy_score + '</span>'
+          + '</div>').join('')
+      + '</div>';
+  }
+  if (secHtml || socialHtml) {
+    html += '<div class="bf-grid2">' + (secHtml||'<div></div>') + (socialHtml||'<div></div>') + '</div>';
+  }
+
+  // ── 튜닝 권고 ──
+  const tuning = d.tuning || {};
+  if ((tuning.recommendations||[]).length) {
+    html += '<div class="bf-section" style="margin-top:0"><div class="bf-section-title">🔬 성과 분석 (' + tuning.total + '건)</div>'
+      + tuning.recommendations.map(r => '<div style="font-size:11px;color:#8b949e;padding:2px 0">→ ' + r + '</div>').join('')
+      + '</div>';
+  }
+
+  body.innerHTML = html || '<div class="empty">브리핑 데이터 없음</div>';
+}
+
+function toggleBriefing() {
+  const body = document.getElementById('briefing-body');
+  const btn  = document.getElementById('briefing-toggle-btn');
+  if (!body) return;
+  const hidden = body.style.display === 'none';
+  body.style.display = hidden ? '' : 'none';
+  if (btn) btn.textContent = hidden ? '접기 ▲' : '펼치기 ▼';
+}
+
+// ━━━━━━━━━━ 뉴스 ━━━━━━━━━━
+let _newsActiveTag = '';
+
+function setNewsFilter(btn, tag) {
+  _newsActiveTag = tag;
+  document.querySelectorAll('.news-filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  refreshNewsTab();
+}
+
+function renderNewsCard(item) {
+  const tags = (item.tags || []);
+  const tagHtml = [
+    item.is_hot       ? '<span class="nc-tag hot">🔥 핫</span>'       : '',
+    item.is_important ? '<span class="nc-tag important">⚡ 중요</span>' : '',
+    item.is_bullish   ? '<span class="nc-tag bullish">🐂 강세</span>'   : '',
+    item.is_bearish   ? '<span class="nc-tag bearish">🐻 약세</span>'   : '',
+  ].join('');
+  const titleKo = item.title_ko || '';
+  return '<div class="news-card">'
+    + '<a href="' + item.url + '" target="_blank" rel="noopener">'
+    + '<div class="nc-title">' + item.title + '</div>'
+    + (titleKo ? '<div class="nc-title-ko">' + titleKo + '</div>' : '')
+    + '<div class="nc-meta">'
+    +   '<span class="nc-source">' + item.source + '</span>'
+    +   '<span>' + item.age + '</span>'
+    +   tagHtml
+    + '</div>'
+    + '</a></div>';
+}
+
+async function refreshNewsTab() {
+  const el = document.getElementById('news-tab-list');
+  if (!el) return;
+  const sourceEl = document.getElementById('news-source-select');
+  const source = sourceEl ? sourceEl.value : '';
+  const tag = _newsActiveTag;
+  let url = '/api/news?limit=60';
+  if (tag)    url += '&tag=' + tag;
+  if (source) url += '&source=' + source;
+  try {
+    el.innerHTML = '<div class="empty">뉴스 불러오는 중...</div>';
+    const r = await fetch(url);
+    const d = await r.json();
+    const tsEl = document.getElementById('news-cache-time');
+    if (d.cached_at && tsEl) {
+      const ago = Math.round((Date.now()/1000 - d.cached_at)/60);
+      tsEl.textContent = ago < 2 ? '방금 수집' : ago + '분 전 수집';
+    }
+    if (!d.ok || !d.items.length) {
+      el.innerHTML = '<div class="empty">뉴스 없음 (수집 중...)</div>';
+      return;
+    }
+    el.innerHTML = d.items.map(renderNewsCard).join('');
+  } catch(e) {
+    if (el) el.innerHTML = '<div class="empty" style="color:#f85149">뉴스 로딩 실패</div>';
+  }
+}
+
+async function refreshNewsPreview() {
+  const el = document.getElementById('news-preview-list');
+  if (!el) return;
+  try {
+    // 메인 탭: important + hot 상위 8개
+    const r = await fetch('/api/news?limit=8&tag=important');
+    const d = await r.json();
+    let items = d.ok ? d.items : [];
+    // important 없으면 hot으로 fallback
+    if (!items.length) {
+      const r2 = await fetch('/api/news?limit=8&tag=hot');
+      const d2 = await r2.json();
+      items = d2.ok ? d2.items : [];
+    }
+    // 여전히 없으면 전체 최신
+    if (!items.length) {
+      const r3 = await fetch('/api/news?limit=8');
+      const d3 = await r3.json();
+      items = d3.ok ? d3.items : [];
+    }
+    if (!items.length) {
+      el.innerHTML = '<div class="empty">뉴스 수집 중...</div>';
+      return;
+    }
+    el.innerHTML = items.map(item => {
+      const dotColor = item.is_important ? '#f85149' : item.is_hot ? '#f7931a' : '#58a6ff';
+      const title = item.title_ko || item.title;
+      return '<div class="news-preview-item" onclick="window.open(\'' + item.url + '\',\'_blank\')">'
+        + '<div class="np-dot" style="background:' + dotColor + '"></div>'
+        + '<div class="np-title">' + title + '</div>'
+        + '<div class="np-age">' + item.age + '</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {}
+}
+
+// ━━━━━━━━━━ 수렴 탭 렌더링 ━━━━━━━━━━
+function renderConvergenceTab(coins) {
+  const el = document.getElementById('convergence-cards');
+  if (!el) return;
+  if (!coins.length) {
+    el.innerHTML = '<div class="empty">수렴 코인 없음 — 삼중/4중 수렴 신호 대기 중</div>';
+    return;
+  }
+
+  // 심볼 중복 제거 (bottom+trigger 양쪽에 있을 수 있음)
+  const seen = new Set();
+  const unique = coins.filter(c => { if (seen.has(c.symbol)) return false; seen.add(c.symbol); return true; });
+
+  // 4중 / 3중 분리
+  const lvl = c => c.conv_level > 0 ? c.conv_level : (c.convergence === 'triple' ? 4 : 3);
+  const scoreOf = c => Math.max(c.trigger_score || 0, c.score || 0);
+  const quad   = unique.filter(c => lvl(c) >= 4).sort((a,b) => scoreOf(b) - scoreOf(a));
+  const triple = unique.filter(c => lvl(c) < 4) .sort((a,b) => scoreOf(b) - scoreOf(a));
+
+  const gradeCss = g => {
+    if (!g) return '#8b949e';
+    if (g.startsWith('A')) return '#3fb950';
+    if (g.startsWith('B')) return '#58a6ff';
+    if (g.startsWith('C')) return '#e3b341';
+    return '#8b949e';
+  };
+
+  const renderConvCard = c => {
+    const level = lvl(c);
+    const isQuad = level >= 4;
+    const borderColor = isQuad ? '#f85149' : '#d29922';
+    const bgColor     = isQuad ? '#f8514915' : '#d2992215';
+    const levelLabel  = isQuad ? '💥 4중 수렴' : '⚡ 3중 수렴';
+    const grade       = c.entry_grade || '';
+    const gradeColor  = gradeCss(grade);
+    const score       = c.trigger_score || c.score || 0;
+    const sig         = c.signals || {};
+    const chg24       = (sig.change_24h || c.change_24h || 0);
+    const chgColor    = chg24 >= 0 ? '#3fb950' : '#f85149';
+    const chgSign     = chg24 >= 0 ? '+' : '';
+    const mc          = sig.market_cap || 0;
+    const mcStr       = mc >= 1e9 ? '$'+(mc/1e9).toFixed(2)+'B' : mc > 0 ? '$'+Math.round(mc/1e6)+'M' : '';
+
+    // 충족/미충족 조건
+    const met  = c.conv_met  || [];
+    const miss = c.conv_miss || [];
+    const condHtml =
+      '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">'
+      + met.map(m  => '<span style="background:#3fb95020;border:1px solid #3fb95060;border-radius:4px;padding:2px 6px;font-size:10px;color:#3fb950">✅ ' + m + '</span>').join('')
+      + miss.map(m => '<span style="background:#f8514915;border:1px solid #f8514940;border-radius:4px;padding:2px 6px;font-size:10px;color:#8b949e">✗ ' + m + '</span>').join('')
+      + '</div>';
+
+    const phaseBadge = '<span style="font-size:10px;color:#8b949e;padding:1px 6px;background:#21262d;border-radius:4px">' + (c.phase||'') + '</span>';
+
+    return '<div style="background:#161b22;border:2px solid ' + borderColor + ';border-radius:10px;padding:14px;margin-bottom:10px;cursor:pointer" onclick="showCoinDetail(\'' + c.symbol + '\')">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
+      +   '<span style="background:' + borderColor + '25;border:1px solid ' + borderColor + ';border-radius:6px;padding:3px 10px;font-size:12px;font-weight:700;color:' + borderColor + '">' + levelLabel + '</span>'
+      +   '<span style="font-size:17px;font-weight:700;color:#e6edf3">' + c.symbol + '</span>'
+      +   (grade ? '<span style="background:' + gradeColor + '22;border:1px solid ' + gradeColor + '55;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700;color:' + gradeColor + '">' + grade + '</span>' : '')
+      +   '<span style="font-size:12px;font-weight:600;color:' + chgColor + ';margin-left:auto">' + chgSign + chg24.toFixed(1) + '%</span>'
+      + '</div>'
+      + '<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">'
+      +   phaseBadge
+      +   '<span style="font-size:11px;color:#8b949e">점수 <b style="color:#e6edf3">' + score + '</b>pt</span>'
+      +   (mcStr ? '<span style="font-size:11px;color:#8b949e">시총 ' + mcStr + '</span>' : '')
+      + '</div>'
+      + condHtml
+      + '</div>';
+  };
+
+  let html = '';
+  if (quad.length) {
+    html += '<div style="font-size:11px;font-weight:700;color:#f85149;letter-spacing:.5px;text-transform:uppercase;margin-bottom:8px">💥 4중 수렴 · ' + quad.length + '개</div>';
+    html += quad.map(renderConvCard).join('');
+  }
+  if (triple.length) {
+    if (quad.length) html += '<div style="border-top:1px solid #30363d;margin:12px 0 10px"></div>';
+    html += '<div style="font-size:11px;font-weight:700;color:#d29922;letter-spacing:.5px;text-transform:uppercase;margin-bottom:8px">⚡ 3중 수렴 · ' + triple.length + '개</div>';
+    html += triple.map(renderConvCard).join('');
+  }
+  el.innerHTML = html;
+}
+
+// ━━━━━━━━━━ 딥스캔 탭 ━━━━━━━━━━
+async function doDeepScan() {
+  const sym = (document.getElementById('deepscan-input').value || '').trim().toUpperCase();
+  if (!sym) return;
+  const el = document.getElementById('deepscan-result');
+  el.innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+sym+' 딥스캔 중...</p></div>';
+  try {
+    const res = await fetch('/api/deepscan/' + sym);
+    const json = await res.json();
+    if (!json.ok) { el.innerHTML = '<div class="empty" style="color:#f85149">'+json.error+'</div>'; return; }
+    // 딥스캔 결과를 모달로 표시
+    showDeepScan(sym);
+    el.innerHTML = '<div style="color:#3fb950;font-size:12px">✅ 딥스캔 모달 열림</div>';
+  } catch(e) {
+    el.innerHTML = '<div class="empty" style="color:#f85149">네트워크 오류</div>';
+  }
+}
+
+async function refreshGainersLosers() {
+  const el = document.getElementById('gainloss-grid');
+  if (!el) return;
+  try {
+    const r = await fetch('/api/gainers-losers');
+    if (!r.ok) return;
+    const d = await r.json();
+    const gainers = d.gainers || [], losers = d.losers || [];
+    if (!gainers.length && !losers.length) {
+      el.innerHTML = '<div class="empty">데이터 없음</div>';
+      return;
+    }
+    const mkRows = (list, dir) => list.slice(0,10).map((item, idx) => {
+      const sign = dir==='pos' ? '+' : '';
+      const chg = parseFloat(item.change);
+      return '<div class="gl-row" onclick="showTiming(\''+item.symbol+'\')" style="cursor:pointer">' +
+        '<span class="gl-rank">'+(idx+1)+'</span>' +
+        '<span class="gl-sym">'+item.symbol+'</span>' +
+        '<span class="gl-chg '+dir+'">'+(dir==='pos'?'+':'')+chg.toFixed(1)+'%</span>' +
+        '<span class="gl-vol">'+(item.volume_m ? '$'+item.volume_m+'M' : '')+'</span>' +
+        '</div>';
+    }).join('');
+    el.innerHTML =
+      '<div class="gainloss-col"><h3>🚀 급등 TOP10</h3>'+(gainers.length ? mkRows(gainers,'pos') : '<div class="empty">없음</div>')+'</div>' +
+      '<div class="gainloss-col"><h3>💥 급락 TOP10</h3>'+(losers.length ? mkRows(losers,'neg') : '<div class="empty">없음</div>')+'</div>';
+    const ts = document.getElementById('gainloss-update-time');
+    if (ts) ts.textContent = '바이낸스 선물 · '+ new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+  } catch(e) {
+    el.innerHTML = '<div class="empty">로드 실패</div>';
+  }
+}
+
+// ━━━━━━━━━━ 진입추천 탭 ━━━━━━━━━━
+let _entryData = [];
+let _entryFilter = 'all';
+
+function setEntryFilter(filter, el) {
+  _entryFilter = filter;
+  document.querySelectorAll('.entry-filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderEntryBriefs(_entryData);
+}
+
+function renderEntryBriefs(entries) {
+  const el = document.getElementById('entry-brief-list');
+  if (!el) return;
+
+  // 필터 적용
+  let list = entries || [];
+  if (_entryFilter === 'A')        list = list.filter(d => d.entry_grade && d.entry_grade.startsWith('A'));
+  else if (_entryFilter === 'B')   list = list.filter(d => d.entry_grade && d.entry_grade.startsWith('B'));
+  else if (_entryFilter === 'second') list = list.filter(d => d.is_second);
+  else if (_entryFilter === 'postpump') list = list.filter(d => d.is_post_pump);
+
+  if (!list.length) {
+    el.innerHTML = '<div class="brief-empty"><div class="be-icon">🔍</div><div class="be-title">해당 조건 없음</div><div class="be-sub">다른 필터를 선택하거나 다음 스캔을 기다리세요</div></div>';
+    return;
+  }
+
+  const PHASE_KR  = {bottom:'🔵 바닥', trigger:'🟡 방아쇠', pump_early:'🟢 초기펌핑', pump_mid:'🟠 중기펌핑', pump_late:'🔴 끝물'};
+  const PHASE_COL = {bottom:'#58a6ff', trigger:'#e3b341', pump_early:'#3fb950', pump_mid:'#f0883e', pump_late:'#f85149'};
+  const GRADE_COL = {S:'#ff7b00','A':'#e3b341','A-':'#388bfd',B:'#3fb950','B-':'#56d364',C:'#8b949e'};
+
+  el.innerHTML = list.map(d => {
+    const phColor = PHASE_COL[d.phase] || '#8b949e';
+    const grColor = GRADE_COL[d.entry_grade] || '#8b949e';
+    const price   = parseFloat(d.price_raw || d.price || 0);
+    const priceStr = price >= 1000 ? '$'+Math.round(price).toLocaleString()
+                   : price >= 1    ? '$'+price.toFixed(2)
+                   : '$'+price.toFixed(5);
+    const chg24 = d.price_change_24h != null ? d.price_change_24h : d.change_24h;
+    const chgStr = chg24 != null ? (chg24>=0?'+':'')+chg24.toFixed(1)+'%' : '';
+    const chgCol = chg24 >= 0 ? '#3fb950' : '#f85149';
+
+    // 확신도 = (바닥점수 + 방아쇠점수 + 타이밍점수) / 3
+    const conf = Math.min(100, Math.round(((d.score||0)*0.4 + (d.trigger_score||0)*0.4 + (d.entry_timing_score||0)*0.2)));
+    const confColor = conf >= 70 ? '#3fb950' : conf >= 50 ? '#e3b341' : '#f85149';
+
+    // ── 브리핑 텍스트 처리 ──
+    const reason = d.reason_text || '';
+    // 색상 강조
+    const reasonHtml = reason
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/(📌 .+)/g, '<b style="color:#e6edf3">$1</b>')
+      .replace(/(📊 근거:)/g, '<span style="color:#58a6ff">$1</span>')
+      .replace(/(💡 전략:)/g, '<span style="color:#3fb950">$1</span>')
+      .replace(/(⚠️.+|🚨.+)/g, '<span style="color:#f85149">$1</span>')
+      .replace(/(🔄.+)/g, '<span style="color:#3fb950">$1</span>');
+
+    // ── 신호 태그 ──
+    const allSigs = [
+      ...(d.trigger_signals||[]),
+      ...(d.entry_timing_signals||[]),
+      ...(d.chart_signals||[]).slice(0,3),
+    ].slice(0,10);
+
+    const sigTags = allSigs.map(s => {
+      const cls = s.includes('피보') ? 'fib'
+                : (s.includes('📉')||s.includes('⚠️')||s.includes('🚨')) ? 'warn'
+                : (s.includes('💎')||s.includes('🐋')||s.includes('📐')||s.includes('✅')) ? 'hot'
+                : '';
+      return '<span class="brief-sig-tag '+ cls +'">'+ s.replace(/&/g,'&amp;').replace(/</g,'&lt;') +'</span>';
+    }).join('');
+
+    // ── TP/SL 테이블 ──
+    const t = d.targets || {};
+    let tpRows = '';
+    if (t.sl || t.tp1 || t.tp2 || t.tp3) {
+      const mkCell = (label, price, pct, cls, mc) =>
+        price ? `<td class="${cls}"><div style="font-size:10px;color:#8b949e">${label} ${pct?pct+'%':''}</div><div>${price}</div>${mc?'<div style="font-size:9px;color:#8b949e">→'+mc+'</div>':''}</td>` : '<td></td>';
+
+      tpRows = '<tr>'
+        + mkCell('SL', t.sl, t.sl_pct, 'td-sl', '')
+        + mkCell('TP1', t.tp1, t.tp1_pct, 'td-tp1', t.tp1_mc?'$'+t.tp1_mc:'')
+        + mkCell('TP2', t.tp2, t.tp2_pct, 'td-tp2', t.tp2_mc?'$'+t.tp2_mc:'')
+        + mkCell('TP3', t.tp3, t.tp3_pct, 'td-tp3', t.tp3_mc?'$'+t.tp3_mc:'')
+        + '</tr>';
+    }
+
+    // ── 포스트펌프 배너 ──
+    const ppBadge = d.is_post_pump
+      ? `<span style="background:#e3b34120;color:#e3b341;border-radius:4px;font-size:10px;padding:1px 6px;margin-left:6px">📐 포스트펌프 ${d.post_pump_score}pt</span>` : '';
+    const secondBadge = d.is_second
+      ? `<span style="background:#3fb95020;color:#3fb950;border-radius:4px;font-size:10px;padding:1px 6px;margin-left:6px">🔄 2차 진입</span>` : '';
+    const convBadge = d.convergence
+      ? `<span style="background:#f8514920;color:#f85149;border-radius:4px;font-size:10px;padding:1px 6px;margin-left:6px">${d.convergence==='triple'?'💥4중':'⚡삼중'}수렴</span>` : '';
+
+    // ── MTF RSI 미니바 ──
+    let mtfHtml = '';
+    if (d.rsi_4h != null || d.rsi_1h != null) {
+      const r4 = d.rsi_4h, r1 = d.rsi_1h;
+      const c4 = r4 <= 30 ? '#3fb950' : r4 >= 70 ? '#f85149' : '#8b949e';
+      const c1 = r1 <= 30 ? '#3fb950' : r1 >= 70 ? '#f85149' : '#8b949e';
+      const conv = r4 != null && r1 != null && r4 <= 40 && r1 > r4;
+      mtfHtml = '<div style="display:flex;gap:10px;font-size:10px;color:#8b949e;margin-bottom:8px;align-items:center">'
+        + (r4 != null ? `<span>4H RSI <b style="color:${c4}">${r4}</b></span>` : '')
+        + (r1 != null ? `<span>1H RSI <b style="color:${c1}">${r1}</b></span>` : '')
+        + (d.rsi != null ? `<span>일봉 <b style="color:${d.rsi<=30?'#3fb950':d.rsi>=70?'#f85149':'#8b949e'}">${d.rsi}</b></span>` : '')
+        + (conv ? '<span style="color:#3fb950;font-size:10px">🎯 MTF 수렴 타이밍!</span>' : '')
+        + '</div>';
+    }
+
+    // ── 피보 레벨 ──
+    const fibHtml = (d.fib_382 && d.fib_618)
+      ? `<div style="font-size:10px;color:#d29922;margin-bottom:8px">📐 피보 38.2% $${d.fib_382} / 61.8% $${d.fib_618}</div>` : '';
+
+    // ── 카드 색상 (grade 기준 border) ──
+    const borderColor = d.entry_grade?.startsWith('A') ? '#e3b341'
+                      : d.entry_grade?.startsWith('B') ? '#3fb950'
+                      : '#30363d';
+
+    return `
+<div class="brief-card" style="border-left:4px solid ${borderColor}">
+  <div class="brief-head">
+    <span class="brief-sym" style="cursor:pointer" onclick="showCoinDetail('${d.symbol}')">${d.symbol}</span>
+    <span class="brief-phase" style="background:${phColor}20;color:${phColor}">${PHASE_KR[d.phase]||d.phase}</span>
+    ${d.entry_grade
+      ? d.entry_grade === 'A' && !d.grade_confirmed
+        ? `<span class="brief-grade" title="첫 A등급 — 다음 스캔 유지 시 확정" style="background:transparent;color:#e3b341;border:1.5px dashed #e3b341">A* 확인중</span>`
+        : `<span class="brief-grade" style="background:${grColor};color:#0d1117">${d.entry_grade}</span>`
+      : ''}
+    ${secondBadge}${ppBadge}${convBadge}
+    <div class="brief-price" style="margin-left:auto">
+      <div class="bp-val">${priceStr}</div>
+      <div class="bp-chg" style="color:${chgCol}">${chgStr} 24h</div>
+    </div>
+  </div>
+  <div class="brief-body">
+    <!-- 확신도 바 -->
+    <div class="brief-conf">
+      <span style="font-size:10px;color:#8b949e;white-space:nowrap">확신도 ${conf}%</span>
+      <div class="brief-conf-bar"><div class="brief-conf-fill" style="width:${conf}%;background:${confColor}"></div></div>
+      <span style="font-size:11px;font-weight:700;color:${confColor}">${conf>=70?'강함':conf>=50?'보통':'약함'}</span>
+    </div>
+    ${mtfHtml}${fibHtml}
+    <!-- 브리핑 본문 -->
+    <div class="brief-summary">${reasonHtml || '분석 텍스트 없음 (다음 스캔 후 생성됩니다)'}</div>
+    <!-- TP/SL 테이블 -->
+    ${tpRows ? `<table class="brief-tp-table"><thead><tr><th>손절(SL)</th><th>1차목표</th><th>2차목표</th><th>3차목표</th></tr></thead><tbody>${tpRows}</tbody></table>` : ''}
+    <!-- 신호 태그 -->
+    <div class="brief-sigs">${sigTags}</div>
+  </div>
+  <div class="brief-actions">
+    <button onclick="showCoinDetail('${d.symbol}')">🔍 상세보기</button>
+    <button onclick="showTiming('${d.symbol}')">⏰ 타이밍</button>
+    <button onclick="showDeepScan('${d.symbol}')">🔬 딥스캔</button>
+    <button onclick="showVcDetail('${d.symbol}')">🏦 VC</button>
+  </div>
+</div>`;
+  }).join('');
+}
+
+async function refreshEntryTab() {
+  const el = document.getElementById('entry-brief-list');
+  const tsEl = document.getElementById('entry-tab-time');
+  if (!el) return;
+  try {
+    // state에서 entry_recommendations 가져옴
+    const res = await fetch('/api/state');
+    const json = await res.json();
+    const entries = json.entry_recommendations || [];
+    _entryData = entries;
+    document.getElementById('cnt-entry-tab').textContent = entries.length;
+    if (tsEl) tsEl.textContent = '업데이트: ' + new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+    renderEntryBriefs(entries);
+  } catch(e) {
+    el.innerHTML = '<div class="brief-empty"><div class="be-icon">⚠️</div><div class="be-title">로드 실패</div><div class="be-sub">'+e.message+'</div></div>';
+  }
+}
+
+function refreshDeepscanQuickList() {
+  // 방아쇠+바닥 코인의 빠른 딥스캔 버튼 목록
+  const state_el = document.getElementById('trigger-cards');
+  const quickEl = document.getElementById('deepscan-quick-list');
+  if (!quickEl) return;
+  // Collect symbols from rendered cards
+  const syms = [];
+  document.querySelectorAll('#trigger-cards .card, #bottom-cards .card').forEach(el => {
+    const sym = el.querySelector('.coin-name');
+    if (sym && sym.textContent.trim()) syms.push(sym.textContent.trim());
+  });
+  if (!syms.length) {
+    quickEl.innerHTML = '<div class="empty">스캔 대기 중...</div>';
+    return;
+  }
+  quickEl.innerHTML = [...new Set(syms)].slice(0, 20).map(s =>
+    '<button onclick="showDeepScan(\''+s+'\')" style="background:#21262d;border:1px solid #30363d;border-radius:6px;padding:4px 10px;color:#58a6ff;cursor:pointer;font-size:12px">🔬 '+s+'</button>'
+  ).join('');
+}
+
+// ━━━━━━━━━━ 포트폴리오 로드 ━━━━━━━━━━
+async function loadPortfolio() {
+  const el = document.getElementById('portfolio-content');
+  el.innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+  try {
+    const res = await fetch('/api/portfolio');
+    const json = await res.json();
+    if (!json.ok || !json.data.length) {
+      el.innerHTML = '<div class="empty">포트폴리오 비어있음. 텔레그램에서 /평단 코인 가격 으로 등록하세요.</div>';
+      return;
+    }
+    const data = json.data;
+    const ev = json.evaluation || {};
+    const phaseLabel = {bottom:'바닥 매집', trigger:'방아쇠', pump_early:'초기 펌핑', pump_mid:'중기 펌핑', pump_late:'끝물', unknown:''};
+    const phaseColor = {bottom:'#58a6ff', trigger:'#e3b341', pump_early:'#3fb950', pump_mid:'#f0883e', pump_late:'#f85149', unknown:'#8b949e'};
+    const gradeColor = {S:'#f0883e', A:'#3fb950', B:'#e3b341', C:'#8b949e', D:'#f85149'};
+
+    // ── 종합 평가 배너 ──
+    let evalHtml = '';
+    if (ev && ev.eval_text) {
+      const evalBg = ev.eval_color === 'green' ? '#0d2a16' : ev.eval_color === 'red' ? '#2a0d0d' : '#1a1f27';
+      const evalBorder = ev.eval_color === 'green' ? '#3fb950' : ev.eval_color === 'red' ? '#f85149' : '#e3b341';
+      const totalPnlCls = (ev.total_pnl_pct||0) >= 0 ? '#3fb950' : '#f85149';
+      const dangerWarn = ev.danger_count > 0
+        ? '<div style="margin-top:6px;font-size:11px;color:#f85149">⚠️ 주의 코인: '+ev.danger_syms.join(', ')+'</div>' : '';
+      evalHtml = '<div style="background:'+evalBg+';border:1px solid '+evalBorder+';border-radius:10px;padding:14px;margin-bottom:16px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        '<span style="font-weight:700;font-size:14px">📊 포트폴리오 종합 평가</span>' +
+        '<span style="font-size:20px;font-weight:700;color:'+totalPnlCls+'">'+(ev.total_pnl_pct>=0?'+':'')+ev.total_pnl_pct+'%</span>' +
+        '</div>' +
+        '<div style="font-size:12px;color:#c9d1d9;margin-top:6px">'+ev.eval_text+'</div>' +
+        dangerWarn + '</div>';
+    }
+
+    // ── 코인 카드 ──
+    const cardsHtml = data.map(item => {
+      const pnlCls = item.pnl >= 0 ? '#3fb950' : '#f85149';
+      const pnlSign = item.pnl >= 0 ? '+' : '';
+      const phase = item.phase || 'unknown';
+      const phColor = phaseColor[phase] || '#8b949e';
+      const phName = phaseLabel[phase] || phase;
+      const grade = item.entry_grade || '';
+      const gColor = gradeColor[grade] || '#8b949e';
+      const score = item.score != null ? item.score : null;
+      const trig = item.trigger_score != null ? item.trigger_score : null;
+      const exh = item.exhaust_score != null ? item.exhaust_score : null;
+
+      // 점수 바
+      const mkBar = (val, color) => val != null
+        ? '<div style="flex:1;height:5px;background:#21262d;border-radius:3px;overflow:hidden"><div style="height:100%;width:'+Math.min(val,100)+'%;background:'+color+'"></div></div>'
+        : '';
+      const scoreRow = (score != null || trig != null || exh != null) ?
+        '<div style="display:flex;gap:6px;align-items:center;margin-top:6px">' +
+        (score != null ? '<span style="font-size:10px;color:#8b949e;width:36px">종합 '+score+'</span>'+mkBar(score,'#58a6ff') : '') +
+        (trig != null ? '<span style="font-size:10px;color:#8b949e;width:36px">방아쇠 '+trig+'</span>'+mkBar(trig,'#e3b341') : '') +
+        (exh != null ? '<span style="font-size:10px;color:#8b949e;width:36px">끝물 '+exh+'</span>'+mkBar(exh,'#f85149') : '') +
+        '</div>' : '';
+
+      // TP/SL
+      let tpHtml = '';
+      if (item.targets) {
+        const t = item.targets;
+        tpHtml = '<div class="targets">' +
+          (t.sl ? '<div class="target-row"><span class="target-label">SL</span><span class="sl">$'+t.sl+'</span></div>' : '') +
+          (t.tp1 ? '<div class="target-row"><span class="target-label">TP1</span><span class="tp1">$'+t.tp1+'</span></div>' : '') +
+          (t.tp2 ? '<div class="target-row"><span class="target-label">TP2</span><span class="tp2">$'+t.tp2+'</span></div>' : '') +
+          (t.tp3 ? '<div class="target-row"><span class="target-label">TP3</span><span class="tp3">$'+t.tp3+'</span></div>' : '') +
+          '</div>';
+      }
+
+      // 전략 텍스트
+      const stratHtml = item.strategy_text
+        ? '<div class="strategy"><strong style="color:#c9d1d9">'+item.strategy_text+'</strong>' +
+          (item.strategy_reason ? '<br><span style="color:#8b949e">'+item.strategy_reason+'</span>' : '') + '</div>'
+        : '';
+
+      // 수렴 배지
+      const convBadge = item.convergence
+        ? '<span style="background:#1f2d3d;border:1px solid #1f6feb;border-radius:4px;font-size:9px;color:#58a6ff;padding:1px 5px">⚡수렴</span>'
+        : '';
+
+      const borderLeft = phase === 'pump_late' ? '3px solid #f85149' :
+                         phase === 'trigger' ? '3px solid #e3b341' :
+                         phase === 'bottom' ? '3px solid #58a6ff' : '3px solid #30363d';
+
+      return '<div class="card" style="border-left:'+borderLeft+';cursor:pointer" onclick="showCoinDetail(\''+item.symbol+'\')">' +
+        '<div class="card-header">' +
+        '<span class="coin-name">'+item.symbol+' '+convBadge+'</span>' +
+        '<span style="font-size:18px;font-weight:700;color:'+pnlCls+'">'+pnlSign+item.pnl+'%</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">' +
+        '<span style="background:'+phColor+'22;color:'+phColor+';border-radius:4px;font-size:10px;padding:1px 6px">'+phName+'</span>' +
+        (grade ? '<span style="background:'+gColor+'22;color:'+gColor+';border-radius:4px;font-size:10px;padding:1px 6px">등급 '+grade+'</span>' : '') +
+        '</div>' +
+        '<div class="current-mc">평단 $'+item.avg_price+' → 현재 $'+item.current_price+'</div>' +
+        scoreRow +
+        tpHtml +
+        stratHtml +
+        '</div>';
+    }).join('');
+
+    el.innerHTML = evalHtml + '<div class="cards">'+cardsHtml+'</div>';
+  } catch(e) { el.innerHTML = '<div class="empty">로딩 실패: '+e.message+'</div>'; }
+}
+
+// ━━━━━━━━━━ 온체인 대시보드 ━━━━━━━━━━
+function scoreColor(score) {
+  if (score >= 20) return '#3fb950';
+  if (score >= 5) return '#56d364';
+  if (score > -5) return '#8b949e';
+  if (score > -20) return '#f0883e';
+  return '#f85149';
+}
+
+function activityColor(ratio) {
+  if (ratio >= 1) return '#f85149';
+  if (ratio >= 0.3) return '#f0883e';
+  if (ratio >= 0.05) return '#d29922';
+  return '#21262d';
+}
+
+async function refreshOnchainDashboard() {
+  try {
+    const res = await fetch('/api/onchain-dashboard');
+    const json = await res.json();
+    if (!json.ok || !json.data.length) return;
+    const el = document.getElementById('onchain-grid');
+    document.getElementById('cnt-onchain').textContent = json.data.length;
+
+    el.innerHTML = json.data.map(d => {
+      const sc = d.arkham_score;
+      const borderColor = scoreColor(sc);
+      const actBg = activityColor(d.activity_ratio);
+      const net72 = d.net_72h || 0;
+      const netDir = net72 > 0 ? '유출↑' : net72 < 0 ? '유입↓' : '—';
+      const netCls = net72 > 0 ? 'color:#3fb950' : net72 < 0 ? 'color:#f85149' : '';
+      const badges = [];
+      if (d.whale_acc) badges.push('<span class="signal-tag good" style="font-size:9px">🐋매집</span>');
+      if (d.sm_buy) badges.push('<span class="signal-tag smart" style="font-size:9px">💎SM</span>');
+      if (d.dump) badges.push('<span class="signal-tag warn" style="font-size:9px">🚨덤프</span>');
+      const phaseEmoji = {bottom:'🔵',trigger:'🟡',pump_early:'🟢',pump_mid:'🟠',pump_late:'🔴'};
+
+      return '<div style="background:#161b22;border:1px solid #30363d;border-left:3px solid '+borderColor+';border-radius:6px;padding:8px 10px;cursor:pointer" onclick="showOnchain(\''+d.symbol+'\')">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center">'
+        + '<span style="font-weight:600;font-size:13px">'+(phaseEmoji[d.phase]||'')+' '+d.symbol+'</span>'
+        + '<span style="font-size:16px;font-weight:700;color:'+borderColor+'">'+sc+'</span>'
+        + '</div>'
+        + '<div style="display:flex;gap:12px;font-size:11px;color:#8b949e;margin-top:4px">'
+        + (d.top10 != null ? '<span>홀더 '+d.top10+'%</span>' : '')
+        + (d.sm_pct > 0 ? '<span style="color:#d2a8ff">SM '+d.sm_pct+'%</span>' : '')
+        + '<span style="'+netCls+'">72h $'+Math.round(Math.abs(net72)/1000)+'K '+netDir+'</span>'
+        + '</div>'
+        + '<div style="margin-top:4px;height:4px;background:#21262d;border-radius:2px;overflow:hidden"><div style="height:100%;width:'+Math.min(d.activity_ratio*100,100)+'%;background:'+actBg+';border-radius:2px"></div></div>'
+        + '<div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">'+badges.join('')+'</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {}
+}
+
+// ━━━━━━━━━━ 스마트머니 트래커 ━━━━━━━━━━
+async function refreshSmartMoney() {
+  const sigEl = document.getElementById('sm-signal-list');
+  const vcEl  = document.getElementById('sm-vc-list');
+  const vcHdr = document.getElementById('sm-vc-header');
+  try {
+    const res = await fetch('/api/smart-money');
+    const json = await res.json();
+    if (!json.ok) return;
+
+    // ── 온체인 SM 신호 ──
+    const sigs = json.sm_signals || [];
+    if (!sigs.length) {
+      sigEl.innerHTML = '<div class="empty" style="padding:10px">현재 스캔에서 SM 매수 신호 없음</div>';
+    } else {
+      sigEl.innerHTML = sigs.map(c => {
+        const smTag = c.sm_buying ? '<span style="background:#d2a8ff20;color:#d2a8ff;border-radius:3px;padding:0 5px;font-size:10px;margin-left:4px">💎 SM매수</span>' : '';
+        const wTag  = c.whale_acc ? '<span style="background:#388bfd20;color:#388bfd;border-radius:3px;padding:0 5px;font-size:10px;margin-left:4px">🐋 고래매집</span>' : '';
+        const vcTag = c.has_vc ? '<span style="background:#3fb95020;color:#3fb950;border-radius:3px;padding:0 5px;font-size:10px;margin-left:4px">VC</span>' : '';
+        const chg24 = c.pct_24h != null ? (c.pct_24h>=0?'+':'')+c.pct_24h.toFixed(1)+'%' : '';
+        const chgCl = (c.pct_24h||0) >= 0 ? 'color:#3fb950' : 'color:#f85149';
+        const smNames = (c.sm_names||[]).join(', ');
+        return '<div style="display:flex;align-items:center;gap:8px;padding:8px;background:#161b22;border:1px solid #30363d;border-radius:6px;margin-bottom:6px;cursor:pointer" onclick="showCoinDetail(\''+c.symbol+'USDT\')">'
+          + '<div style="flex:1">'
+          + '<span style="font-weight:700;font-size:13px">'+c.symbol+'</span>'
+          + (c.entry_grade ? '<span style="background:'+gradeColor(c.entry_grade)+';color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;margin-left:4px">'+c.entry_grade+'</span>' : '')
+          + smTag + wTag + vcTag
+          + (smNames ? '<div style="font-size:10px;color:#d2a8ff;margin-top:2px">'+smNames+'</div>' : '')
+          + '</div>'
+          + '<div style="text-align:right;font-size:12px">'
+          + '<span style="'+chgCl+'">'+chg24+'</span>'
+          + '<div style="font-size:10px;color:#8b949e">바닥 '+c.score+'pt</div>'
+          + '</div></div>';
+      }).join('');
+    }
+
+    // ── 펀딩 코인 목록 (NEW) ──
+    const fundedList = json.funded_list || [];
+    const fundedEl   = document.getElementById('sm-funded-list');
+    const fundedHdr  = document.getElementById('sm-funded-header');
+    const fundedCnt  = json.funded_coins || fundedList.length;
+    const totalVC    = json.total_vc_coins || 0;
+    if (fundedHdr) fundedHdr.textContent = '💰 VC 펀딩 확인 코인 — ' + fundedCnt + '/' + totalVC + '개';
+    if (fundedEl) {
+      if (!fundedList.length) {
+        fundedEl.innerHTML = '<div class="empty">VC 캐시 없음 — VC탭에서 /vc 명령 후 대기</div>';
+      } else {
+        const phColor = c => ({bottom:'#58a6ff', trigger:'#e3b341', pump_early:'#3fb950', pump_mid:'#f0883e', pump_late:'#f85149'}[c] || '#8b949e');
+        fundedEl.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px">'
+          + fundedList.map(c => {
+              const chg = (c.pct_24h || 0);
+              const chgStr = (chg >= 0 ? '+' : '') + chg.toFixed(1) + '%';
+              const chgCl  = chg >= 0 ? '#3fb950' : '#f85149';
+              const mcStr  = !c.mcap ? '' : c.mcap >= 1e9 ? '$'+(c.mcap/1e9).toFixed(1)+'B' : '$'+Math.round(c.mcap/1e6)+'M';
+              const athStr = c.ath_drop ? '-'+c.ath_drop.toFixed(0)+'% ATH' : '';
+              const tobiCl = c.tobi_score >= 70 ? '#f0883e' : c.tobi_score >= 50 ? '#e3b341' : '#8b949e';
+              return '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 10px;cursor:pointer" onclick="showCoinDetail(\''+c.symbol+'\')">'
+                + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">'
+                +   '<span style="font-weight:700;font-size:13px;color:#e6edf3">'+c.symbol+'</span>'
+                +   (c.entry_grade ? '<span style="background:'+gradeColor(c.entry_grade)+'22;color:'+gradeColor(c.entry_grade)+';border:1px solid '+gradeColor(c.entry_grade)+'44;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700">'+c.entry_grade+'</span>' : '')
+                +   (c.sm_buying   ? '<span style="color:#d2a8ff;font-size:11px">💎</span>' : '')
+                +   '<span style="color:'+chgCl+';font-size:11px;margin-left:auto">'+chgStr+'</span>'
+                + '</div>'
+                + '<div style="display:flex;gap:8px;font-size:10px;color:#8b949e;flex-wrap:wrap">'
+                +   (c.phase ? '<span style="color:'+phColor(c.phase)+'">●'+c.phase+'</span>' : '')
+                +   (mcStr  ? '<span>'+mcStr+'</span>'  : '')
+                +   (athStr ? '<span style="color:#f85149">'+athStr+'</span>' : '')
+                +   (c.tobi_score ? '<span style="color:'+tobiCl+'">Tobi '+c.tobi_score+'</span>' : '')
+                +   (c.category ? '<span>'+c.category+'</span>' : '')
+                + '</div>'
+                + '</div>';
+            }).join('')
+          + '</div>';
+      }
+    }
+
+    // ── 투자사별 포트폴리오 ──
+    const vcs = json.vc_portfolio || [];
+    const vcHdr = document.getElementById('sm-vc-header');
+    if (vcHdr) vcHdr.textContent = '🏦 투자사별 포트폴리오 — ' + vcs.length + '개 투자사';
+
+    if (!vcs.length) {
+      vcEl.innerHTML = '<div class="empty">투자사 데이터 없음 (펀딩라운드 API 조회 중)</div>';
+    } else {
+      const tierLabel = {1:'🔥 Tier1', 2:'🟢 Tier2', 3:'🟡 Tier3', 4:'⚪ 기타'};
+      const tierColor = {1:'#f0883e', 2:'#3fb950', 3:'#e3b341', 4:'#8b949e'};
+      vcEl.innerHTML = vcs.map(vc => {
+        const tc = tierColor[vc.tier] || '#8b949e';
+        const tl = tierLabel[vc.tier] || '기타';
+        const coinsHtml = vc.coins.map(c => {
+          const phColor = {bottom:'#58a6ff', trigger:'#e3b341', pump_early:'#3fb950', pump_mid:'#f0883e', pump_late:'#f85149'}[c.phase] || '#8b949e';
+          const chg = c.pct_24h != null ? (c.pct_24h>=0?'+':'')+c.pct_24h.toFixed(1)+'%' : '';
+          const chgCl = (c.pct_24h||0) >= 0 ? '#3fb950' : '#f85149';
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #21262d;cursor:pointer" onclick="showCoinDetail(\''+c.symbol+'\')">'
+            + '<div><span style="font-size:12px;font-weight:600;color:#e6edf3">'+c.symbol+'</span>'
+            + (c.phase ? '<span style="color:'+phColor+';font-size:10px;margin-left:4px">●'+c.phase+'</span>' : '')
+            + (c.entry_grade ? '<span style="background:'+gradeColor(c.entry_grade)+';color:#0d1117;border-radius:3px;padding:0 4px;font-size:9px;font-weight:700;margin-left:3px">'+c.entry_grade+'</span>' : '')
+            + (c.sm_buying ? '<span style="color:#d2a8ff;font-size:10px;margin-left:3px">💎</span>' : '')
+            + '</div>'
+            + '<div style="text-align:right;font-size:11px"><span style="color:'+chgCl+'">'+chg+'</span>'
+            + (c.tobi_score ? '<span style="color:#8b949e;margin-left:6px">Tobi '+c.tobi_score+'</span>' : '')
+            + '</div></div>';
+        }).join('');
+        return '<div style="background:#161b22;border:1px solid #30363d;border-left:3px solid '+tc+';border-radius:6px;padding:10px;margin-bottom:8px">'
+          + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+          + '<span style="font-weight:700;font-size:13px;color:'+tc+'">'+tl+' '+vc.name+'</span>'
+          + '<span style="font-size:10px;color:#8b949e">'+vc.coins.length+'개 코인</span>'
+          + '</div>' + coinsHtml + '</div>';
+      }).join('');
+    }
+  } catch(e) {
+    if (sigEl) sigEl.innerHTML = '<div class="empty">로드 실패: '+e.message+'</div>';
+  }
+}
+
+// ━━━━━━━━━━ 고래 피드 (사이드바) ━━━━━━━━━━
+async function refreshWhaleFeed() {
+  try {
+    const res = await fetch('/api/whale-feed');
+    const json = await res.json();
+    if (!json.ok) return;
+    const el = document.getElementById('whale-feed-content');
+    if (!json.data.length) {
+      el.innerHTML = '<div class="empty">데이터 수집 중...</div>';
+      return;
+    }
+
+    el.innerHTML = json.data.slice(0, 20).map(w => {
+      const tag = w.is_smart ? '💎' : '🐋';
+      const cls = w.action === '매수' ? 'color:#3fb950' : 'color:#f85149';
+      const time = w.mins_ago < 60 ? w.mins_ago+'분전' : Math.round(w.mins_ago/60)+'시간전';
+      return '<div style="padding:3px 0;border-bottom:1px solid #21262d;display:flex;justify-content:space-between">'
+        + '<span style="cursor:pointer;color:#58a6ff" onclick="showOnchain(\''+w.symbol+'\')">'+w.symbol+'</span>'
+        + '<span style="'+cls+'">'+tag+w.name.substring(0,8)+' '+w.action+'</span>'
+        + '<span style="color:#8b949e">$'+Math.round(w.usd/1000)+'K</span>'
+        + '<span style="color:#484f58;font-size:10px">'+time+'</span></div>';
+    }).join('');
+  } catch(e) {}
+}
+
+// ━━━━━━━━━━ VC / Tobi 전략 대시보드 ━━━━━━━━━━
+async function refreshVcDashboard() {
+  try {
+    const res = await fetch('/api/vc-dashboard');
+    const json = await res.json();
+    if (!json.ok) return;
+    const el = document.getElementById('vc-grid');
+    const data = json.data;
+    document.getElementById('cnt-vc').textContent = data.length;
+    if (!data.length) {
+      el.innerHTML = '<div class="empty">텔레그램에서 /vc 명령어로 데이터 수집</div>';
+      return;
+    }
+
+    el.innerHTML = data.map(d => {
+      const sc = d.tobi_score;
+      const borderColor = sc >= 75 ? '#f0883e' : sc >= 55 ? '#3fb950' : sc >= 35 ? '#d29922' : '#f85149';
+      const mcTxt = d.mcap > 0 ? '$' + Math.round(d.mcap/1e6) + 'M' : 'N/A';
+      const fdvTxt = d.fdv > 0 ? '$' + Math.round(d.fdv/1e6) + 'M' : '';
+      // 선물 상장일 우선 표기
+      const futDays = d.futures_listing_days >= 0 ? d.futures_listing_days : d.age_days;
+      const futDate = d.futures_listing_date || '';
+      const ageTxt = futDays >= 0
+        ? (futDate ? futDate + ' (' + futDays + '일)' : futDays + '일')
+        : '미상장';
+      const ageLabel = d.futures_listing_days >= 0 ? '🔵선물' : '📅코인';
+
+      const badges = [];
+      if (d.has_funding) badges.push('<span style="background:#1f6feb22;color:#58a6ff;border-radius:4px;padding:1px 5px;font-size:9px">💼VC</span>');
+      if (d.best_vc_tier <= 2) badges.push('<span style="background:#23822722;color:#3fb950;border-radius:4px;padding:1px 5px;font-size:9px">T'+d.best_vc_tier+'</span>');
+      if (d.has_vesting) badges.push('<span style="background:#d2992222;color:#d29922;border-radius:4px;padding:1px 5px;font-size:9px">🔒베스팅</span>');
+      if (d.ath_drop_pct >= 80) badges.push('<span style="background:#f8514922;color:#f85149;border-radius:4px;padding:1px 5px;font-size:9px">ATH-'+Math.round(d.ath_drop_pct)+'%</span>');
+
+      const criteriaHtml = (d.criteria || []).map(c => {
+        const icon = c.met ? '✅' : '❌';
+        return '<div style="font-size:10px;color:#8b949e;padding:1px 0">'+icon+' '+c.name+' — '+c.detail+'</div>';
+      }).join('');
+
+      const vcNames = d.vc_names && d.vc_names.length ? '<div style="font-size:10px;color:#d2a8ff;margin-top:2px">🏦 '+d.vc_names.join(', ')+'</div>' : '';
+
+      return '<div style="background:#161b22;border:1px solid #30363d;border-left:3px solid '+borderColor+';border-radius:6px;padding:10px;cursor:pointer" onclick="showVcDetail(\''+d.symbol+'\')">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center">'
+        + '<span style="font-weight:600;font-size:14px">'+d.symbol+'</span>'
+        + '<span style="font-size:18px;font-weight:700;color:'+borderColor+'">'+sc+'<span style="font-size:10px;color:#8b949e">/100</span></span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:#8b949e;margin:2px 0">'+d.name+' · '+(d.category||'?')+' · '+d.grade+'</div>'
+        + '<div style="display:flex;gap:10px;font-size:11px;color:#8b949e;margin:4px 0">'
+        + '<span>💰'+mcTxt+'</span>'
+        + (fdvTxt ? '<span>FDV '+fdvTxt+'</span>' : '')
+        + '<span>'+ageLabel+' '+ageTxt+'</span>'
+        + '<span>ATH -'+Math.round(d.ath_drop_pct)+'%</span>'
+        + '</div>'
+        + '<div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0">'+badges.join('')+'</div>'
+        + vcNames
+        + '<div style="margin-top:6px;border-top:1px solid #21262d;padding-top:4px">'+criteriaHtml+'</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {}
+}
+
+async function showVcDetail(symbol) {
+  openModal();
+  document.getElementById('modal-content').innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span><p>'+symbol+' VC 분석 중...</p></div>';
+  try {
+    const res = await fetch('/api/vc/' + symbol);
+    const json = await res.json();
+    if (!json.ok) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">'+json.error+'</p>'; return; }
+    const i = json.intel;
+    const t = json.tobi;
+    const sm = json.smart_money_names || [];
+    const borderColor = t.score >= 75 ? '#f0883e' : t.score >= 55 ? '#3fb950' : t.score >= 35 ? '#d29922' : '#f85149';
+
+    let html = '<h2 style="margin-bottom:8px">🏦 '+symbol+' Tobi 전략</h2>'
+      + '<div style="text-align:center;margin:12px 0">'
+      + '<div style="font-size:48px;font-weight:800;color:'+borderColor+'">'+t.score+'</div>'
+      + '<div style="font-size:14px;color:#8b949e">'+t.grade+'</div></div>';
+
+    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0">'
+      + '<div style="background:#21262d;border-radius:6px;padding:8px;text-align:center"><div style="font-size:10px;color:#8b949e">시총</div><div style="font-size:16px;font-weight:600">$'+(i.mcap > 0 ? Math.round(i.mcap/1e6)+'M' : 'N/A')+'</div></div>'
+      + '<div style="background:#21262d;border-radius:6px;padding:8px;text-align:center"><div style="font-size:10px;color:#8b949e">FDV</div><div style="font-size:16px;font-weight:600">$'+(i.fdv > 0 ? Math.round(i.fdv/1e6)+'M' : 'N/A')+'</div></div>'
+      + '<div style="background:#21262d;border-radius:6px;padding:8px;text-align:center"><div style="font-size:10px;color:#8b949e">ATH 하락</div><div style="font-size:16px;font-weight:600;color:#f85149">-'+Math.round(i.ath_drop_pct)+'%</div></div>'
+      + '<div style="background:#21262d;border-radius:6px;padding:8px;text-align:center"><div style="font-size:10px;color:#8b949e">🔵바낸선물</div><div style="font-size:14px;font-weight:600">'+(i.futures_listing_days >= 0 ? (i.futures_listing_date||'')+'<br><span style="font-size:11px;color:#8b949e">'+i.futures_listing_days+'일</span>' : i.coin_age_days >= 0 ? '코인 '+i.coin_age_days+'일' : '미상장')+'</div></div>'
+      + '</div>';
+
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">'
+      + (i.has_funding_rounds ? '<span style="background:#1f6feb33;color:#58a6ff;border-radius:4px;padding:2px 8px;font-size:11px">💼 VC 펀딩</span>' : '<span style="background:#21262d;color:#484f58;border-radius:4px;padding:2px 8px;font-size:11px">VC 없음</span>')
+      + (i.has_vesting ? '<span style="background:#d2992233;color:#d29922;border-radius:4px;padding:2px 8px;font-size:11px">🔒 베스팅</span>' : '')
+      + (i.has_crowdsales ? '<span style="background:#23822733;color:#3fb950;border-radius:4px;padding:2px 8px;font-size:11px">🎪 퍼블릭세일</span>' : '')
+      + (i.has_team ? '<span style="background:#21262d;color:#8b949e;border-radius:4px;padding:2px 8px;font-size:11px">👥 팀공개</span>' : '')
+      + '</div>';
+
+    if (t.vc_names && t.vc_names.length) {
+      html += '<div style="margin:8px 0;padding:6px 8px;background:#1f6feb11;border:1px solid #1f6feb33;border-radius:6px">'
+        + '<div style="font-size:10px;color:#58a6ff;margin-bottom:2px">🏦 감지된 VC (Tier '+t.best_vc_tier+')</div>'
+        + '<div style="font-size:12px;color:#c9d1d9">'+t.vc_names.join(', ')+'</div></div>';
+    }
+    if (sm.length) {
+      html += '<div style="margin:8px 0;padding:6px 8px;background:#d2a8ff11;border:1px solid #d2a8ff33;border-radius:6px">'
+        + '<div style="font-size:10px;color:#d2a8ff;margin-bottom:2px">💎 Arkham 스마트머니</div>'
+        + '<div style="font-size:12px;color:#c9d1d9">'+sm.join(', ')+'</div></div>';
+    }
+
+    html += '<div style="margin-top:12px"><div style="font-size:12px;font-weight:600;margin-bottom:6px">체크리스트</div>';
+    (t.criteria || []).forEach(c => {
+      const icon = c.met ? '✅' : '❌';
+      const ptsTxt = c.pts > 0 ? ' <span style="color:#3fb950">+'+c.pts+'p</span>' : c.pts < 0 ? ' <span style="color:#f85149">'+c.pts+'p</span>' : '';
+      html += '<div style="padding:3px 0;border-bottom:1px solid #21262d;font-size:11px">'+icon+' '+c.name+' — '+c.detail+ptsTxt+'</div>';
+    });
+    html += '</div>';
+
+    html += '<div style="display:flex;gap:8px;margin-top:12px">'
+      + '<button onclick="showOnchain(\''+symbol+'\')" style="flex:1;padding:6px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#58a6ff;cursor:pointer;font-size:11px">⛓️ 온체인 상세</button>'
+      + '<button onclick="showTiming(\''+symbol+'\')" style="flex:1;padding:6px;background:#21262d;border:1px solid #30363d;border-radius:6px;color:#58a6ff;cursor:pointer;font-size:11px">⏱️ 타이밍</button>'
+      + '</div>';
+
+    document.getElementById('modal-content').innerHTML = html;
+    refreshVcDashboard();
+  } catch(e) { document.getElementById('modal-content').innerHTML = '<p style="color:#f85149">오류: '+e+'</p>'; }
+}
+
+// ━━━━━━━━━━ 소셜 트렌딩 ━━━━━━━━━━
+async function refreshSocialTrending() {
+  const el = document.getElementById('social-grid');
+  el.innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+  try {
+    const res = await fetch('/api/social-trending');
+    const json = await res.json();
+    if (!json.ok) { el.innerHTML = '<div class="empty">오류 발생</div>'; return; }
+    if (json.status === 'collecting') {
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:#8b949e">'
+        + '<div style="font-size:32px;margin-bottom:12px">📡</div>'
+        + '<div style="font-size:14px;color:#c9d1d9;margin-bottom:8px">LunarCrush 데이터 수집 중...</div>'
+        + '<div style="font-size:12px">'+json.msg+'</div>'
+        + '<button onclick="setTimeout(refreshSocialTrending,30000);this.disabled=true;this.textContent=\'30초 후 자동 갱신...\'" '
+        + 'style="margin-top:14px;background:#21262d;border:1px solid #30363d;color:#58a6ff;border-radius:6px;padding:6px 14px;cursor:pointer">30초 후 새로고침</button>'
+        + '</div>';
+      // 자동으로 30초 후 재시도
+      setTimeout(refreshSocialTrending, 32000);
+      return;
+    }
+    if (!json.data.length) {
+      el.innerHTML = '<div class="empty">소셜 데이터 없음</div>';
+      return;
+    }
+
+    const phaseNames = {bottom:'바닥', trigger:'방아쇠', pump_early:'펌핑초기', pump_mid:'펌핑중기', pump_late:'펌핑후기'};
+    function sentimentEmoji(s) {
+      if (s >= 4) return '😊';
+      if (s <= 2) return '😟';
+      return '😐';
+    }
+
+    el.innerHTML = json.data.map(d => {
+      const chg = d.social_volume_24h_chg || 0;
+      const chgColor = chg >= 200 ? '#f0883e' : chg >= 100 ? '#3fb950' : chg >= 50 ? '#56d364' : '#8b949e';
+      const chgSign = chg >= 0 ? '+' : '';
+      const galaxy = d.galaxy_score || 0;
+      const galaxyColor = galaxy >= 70 ? '#3fb950' : galaxy >= 50 ? '#d29922' : '#8b949e';
+      const barW = Math.min(galaxy, 100);
+      const phaseStr = d.phase ? (PHASE_EMOJI[d.phase]||'') + ' ' + (phaseNames[d.phase]||d.phase) : '-';
+      const gradeStr = d.entry_grade ? '<span style="background:'+gradeColor(d.entry_grade)+';color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700">'+d.entry_grade+'</span>' : '';
+      const convStr = d.convergence ? '<span style="background:#f0883e;color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;margin-left:3px">💥</span>' : '';
+
+      return '<div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px;cursor:pointer" onclick="showTiming(\''+d.symbol+'USDT\')">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+        + '<div>'
+        + '<span style="font-weight:700;font-size:14px">'+d.symbol+'</span>'
+        + gradeStr + convStr
+        + '</div>'
+        + '<span style="font-size:18px;font-weight:700;color:'+chgColor+'">'+chgSign+Math.round(chg)+'%</span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:#8b949e;margin-bottom:6px">소셜볼륨 24h</div>'
+        + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
+        + '<div style="flex:1;height:6px;background:#21262d;border-radius:3px;overflow:hidden"><div style="height:100%;width:'+barW+'%;background:'+galaxyColor+';border-radius:3px"></div></div>'
+        + '<span style="font-size:12px;color:'+galaxyColor+';min-width:40px;text-align:right">⭐ '+galaxy+'</span>'
+        + '</div>'
+        + '<div style="display:flex;justify-content:space-between;font-size:11px;color:#8b949e">'
+        + '<span>'+sentimentEmoji(d.sentiment||3)+' 감성 '+Math.round((d.sentiment||3)*10)/10+'</span>'
+        + '<span>'+phaseStr+'</span>'
+        + '<span>👥 '+(d.social_contributors>=1000 ? Math.round(d.social_contributors/1000)+'K명' : (d.social_contributors||0)+'명')+'</span>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('social-grid').innerHTML = '<div class="empty">로딩 실패</div>';
+  }
+}
+
+// ━━━━━━━━━━ 백테스트 ━━━━━━━━━━
+async function refreshBacktest() {
+  try {
+    const res = await fetch('/api/backtest');
+    const json = await res.json();
+    if (!json.ok) return;
+    const s = json.stats;
+    const st = s.strategy || {};
+
+    // ── 전략 배너 ──
+    const banner = document.getElementById('bt-strategy-banner');
+    if (banner && st.name) {
+      banner.innerHTML = '<b style="color:#58a6ff">🎯 ' + st.name + '</b>'
+        + ' &nbsp;|&nbsp; 진입: <b style="color:#3fb950">' + [...(st.entry_grades||[])].join('/') + '</b>'
+        + ' + 수렴필수: <b>' + (st.require_convergence ? '✅' : '❌') + '</b>'
+        + ' + 신호≥<b>' + (st.min_signal_count||5) + '</b>'
+        + ' + 방아쇠≥<b>' + (st.min_trigger_score||63) + '</b>'
+        + '<br><span style="color:#8b949e;font-size:10px">'
+        + 'TP1: +' + (st.tp1_pct||30) + '%'
+        + ' | SL: -' + (st.sl_pct||7) + '%'
+        + ' | 타임아웃: ' + (st.timeout_hours||48) + 'h'
+        + ' | 트레이드당: $' + (st.trade_size_usdt||1000)
+        + ' | 시작자본: $' + (st.start_capital||10000).toLocaleString()
+        + '</span>';
+    }
+
+    // ── 자본 현황 ──
+    const cap = s.capital || st.start_capital || 10000;
+    const startCap = s.start_capital || 10000;
+    const capReturn = s.capital_return_pct || 0;
+    const capColor = cap >= startCap ? '#3fb950' : '#f85149';
+    document.getElementById('bt-capital').innerHTML = '<span style="color:'+capColor+'">$' + cap.toLocaleString() + '</span>';
+    document.getElementById('bt-capital-return').innerHTML =
+      '<span style="color:'+capColor+'">' + (capReturn >= 0 ? '+' : '') + capReturn + '%</span>'
+      + ' <span style="color:#8b949e;font-size:10px">시작 $' + startCap.toLocaleString() + '</span>';
+
+    const pnlUsdt = s.total_pnl_usdt || 0;
+    const pnlPct  = s.total_pnl || 0;
+    const pnlColor = pnlUsdt >= 0 ? '#3fb950' : '#f85149';
+    document.getElementById('bt-pnl-usdt').innerHTML =
+      '<span style="color:'+pnlColor+'">' + (pnlUsdt >= 0 ? '+$' : '-$') + Math.abs(pnlUsdt).toLocaleString() + '</span>';
+    document.getElementById('bt-pnl-pct').innerHTML =
+      '<span class="' + (pnlPct >= 0 ? 'up' : 'down') + '">' + (pnlPct >= 0 ? '+' : '') + pnlPct + '%</span>'
+      + ' <span style="color:#8b949e">' + s.total + '건 기준</span>';
+
+    // ── 요약 통계 ──
+    const winColor = s.win_rate >= 90 ? '#ffd700' : s.win_rate >= 75 ? '#3fb950' : s.win_rate >= 60 ? '#d29922' : '#f85149';
+    const pColor   = s.avg_pnl > 0 ? '#3fb950' : '#f85149';
+    const cells = [
+      ['승률 🎯',   (s.win_rate || 0) + '%',                       winColor],
+      ['총 거래',   (s.total || 0) + '건',                          '#e6edf3'],
+      ['승/패',     (s.wins||0) + '승 ' + (s.losses||0) + '패',    winColor],
+      ['평균 PnL',  (s.avg_pnl > 0 ? '+' : '') + (s.avg_pnl||0) + '%', pColor],
+      ['최고 수익', '+' + (s.best||0) + '%',                        '#3fb950'],
+      ['최대 손실', (s.worst||0) + '%',                             '#f85149'],
+      ['진행 중',   (s.open_count||0) + '개',                       '#58a6ff'],
+    ];
+    document.getElementById('bt-stats-grid').innerHTML = cells.map(([label, val, col]) =>
+      '<div style="background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px;text-align:center">'
+      + '<div style="font-size:10px;color:#8b949e;margin-bottom:3px">' + label + '</div>'
+      + '<div style="font-size:16px;font-weight:700;color:' + col + '">' + val + '</div>'
+      + '</div>'
+    ).join('');
+
+    // ── 등급별 성과 ──
+    const byGrade   = s.by_grade   || {};
+    const byExit    = s.by_exit    || {};
+    const gradeEntries = Object.entries(byGrade);
+    const exitEntries  = Object.entries(byExit);
+
+    if (gradeEntries.length) {
+      document.getElementById('bt-grade-section').style.display = '';
+      document.getElementById('bt-grade-grid').innerHTML = gradeEntries.map(([g, d]) => {
+        const pc = d.win_rate >= 90 ? '#ffd700' : d.win_rate >= 70 ? '#3fb950' : '#f85149';
+        const ac = d.avg_pnl > 0 ? '#3fb950' : '#f85149';
+        return '<div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:8px 12px;text-align:center">'
+          + '<div style="background:' + gradeColor(g) + ';color:#0d1117;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:700;display:inline-block">' + g + '</div>'
+          + '<div style="font-size:11px;color:#8b949e;margin-top:4px">' + d.count + '건</div>'
+          + '<div style="font-size:13px;font-weight:700;color:' + pc + '">' + d.win_rate + '%</div>'
+          + '<div style="font-size:11px;color:' + ac + '">' + (d.avg_pnl > 0 ? '+' : '') + d.avg_pnl + '%</div>'
+          + '</div>';
+      }).join('');
+    }
+
+    if (exitEntries.length) {
+      document.getElementById('bt-exit-section').style.display = '';
+      const exitIcons = {'TP1': '✅', 'SL': '❌', '끝물': '⚠️', '급락': '🚨', '⏱️': '⏱️'};
+      document.getElementById('bt-exit-grid').innerHTML = exitEntries.map(([k, d]) => {
+        const icon = exitIcons[k] || '•';
+        const pc = d.avg_pnl > 0 ? '#3fb950' : '#f85149';
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:#161b22;border-radius:4px;font-size:11px">'
+          + '<span>' + icon + ' ' + k + '</span>'
+          + '<span style="color:#8b949e">' + d.count + '건</span>'
+          + '<span style="color:' + pc + '">' + (d.avg_pnl >= 0 ? '+' : '') + d.avg_pnl + '%</span>'
+          + '</div>';
+      }).join('');
+    }
+
+    // ── 열린 포지션 (2-13: 현재가 PnL% 표시) ──
+    document.getElementById('bt-open-cnt').textContent = '(' + s.open_count + '개)';
+    // 스캔 상태에서 현재가 수집
+    const _stateCache = window._lastStateData || {};
+    const _priceMap = {};
+    ['bottom','trigger','pumping','exhausted','crashing'].forEach(ph => {
+      (_stateCache[ph]||[]).forEach(c => { if(c.symbol && c.price) _priceMap[c.symbol] = c.price; });
+    });
+    if (s.open_trades && s.open_trades.length) {
+      document.getElementById('bt-open-list').innerHTML = s.open_trades.map(t => {
+        const convBadge = t.convergence
+          ? '<span style="background:#58a6ff22;color:#58a6ff;border-radius:3px;padding:0 5px;font-size:10px;margin-left:4px">'+(t.convergence==='triple'?'💥4중':'⚡3중')+'</span>'
+          : '';
+        const sigBadge = t.signal_count
+          ? '<span style="background:#21262d;border-radius:3px;padding:0 5px;font-size:10px;margin-left:4px">신호 '+t.signal_count+'개</span>'
+          : '';
+        const slotBadge = t.slot_type === 'bonus'
+          ? '<span style="background:#d29922;color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;margin-left:4px">⭐보너스슬롯</span>'
+          : '<span style="background:#21262d;color:#8b949e;border-radius:3px;padding:0 5px;font-size:10px;margin-left:4px">기본슬롯</span>';
+        const borderColor = t.slot_type === 'bonus' ? '#d29922' : '#58a6ff';
+        const ageStr = t.age_h >= 1 ? t.age_h + 'h 경과' : Math.round(t.age_h * 60) + '분 경과';
+        // 현재가 PnL 계산
+        const ep = Number(t.entry_price);
+        const cp = _priceMap[t.symbol] ? Number(_priceMap[t.symbol]) : 0;
+        let pnlHtml = '';
+        if (cp > 0 && ep > 0) {
+          const pnlPct = ((cp - ep) / ep * 100);
+          const pnlColor = pnlPct >= 0 ? '#3fb950' : '#f85149';
+          pnlHtml = '<div style="font-size:15px;font-weight:800;color:'+pnlColor+'">'+(pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%</div>'
+            + '<div style="font-size:10px;color:#8b949e">현재 $'+Number(cp).toFixed(cp<0.01?6:cp<1?4:2)+'</div>';
+        }
+        return '<div style="background:#161b22;border:1px solid #30363d;border-left:3px solid ' + borderColor + ';border-radius:6px;padding:10px 12px;margin-bottom:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center" onclick="showCoinDetail(\'' + t.symbol + '\')">'
+          + '<div style="flex:1;min-width:0">'
+          + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:3px">'
+          + '<span style="font-weight:700;font-size:13px">' + t.symbol + '</span>'
+          + '<span style="background:' + gradeColor(t.entry_grade) + ';color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700">' + t.entry_grade + '</span>'
+          + convBadge + sigBadge + slotBadge
+          + '</div>'
+          + '<div style="font-size:11px;color:#8b949e;margin-top:3px">방아쇠 ' + t.trigger_score + 'pt | ' + ageStr + ' | $' + (t.trade_usdt||1000).toLocaleString() + '</div>'
+          + '<div style="font-size:10px;color:#8b949e;margin-top:2px">진입 $' + Number(t.entry_price).toFixed(ep<0.01?6:ep<1?4:2)+'  →  TP1 $' + Number(t.tp1).toFixed(6) + '  SL $' + Number(t.sl).toFixed(6) + '</div>'
+          + '</div>'
+          + '<div style="text-align:right;min-width:80px;padding-left:10px">'
+          + pnlHtml
+          + '</div>'
+          + '</div>';
+      }).join('');
+    } else {
+      document.getElementById('bt-open-list').innerHTML =
+        '<div class="empty">열린 포지션 없음 — A/A- + 삼중수렴 + 신호5개+ 신호 대기 중</div>';
+    }
+
+    // ── 청산 내역 표 ──
+    const recent = s.recent || [];
+    if (recent.length) {
+      document.getElementById('bt-closed-tbody').innerHTML = recent.map(t => {
+        const pnlCls  = t.pnl_pct > 0 ? 'color:#3fb950' : 'color:#f85149';
+        const usdtCls = (t.pnl_usdt||0) > 0 ? 'color:#3fb950' : 'color:#f85149';
+        const pnlSign = t.pnl_pct > 0 ? '+' : '';
+        const rowBg   = t.pnl_pct > 0 ? '' : 'background:#f8514908';
+        const convStr = t.convergence ? (t.convergence === 'triple' ? '💥4중' : '⚡3중') : '—';
+        const slotStr = t.slot_type === 'bonus'
+          ? '<span style="background:#d29922;color:#0d1117;border-radius:3px;padding:0 4px;font-size:9px;font-weight:700">⭐보너스</span>'
+          : '<span style="color:#8b949e;font-size:10px">기본</span>';
+        return '<tr style="border-bottom:1px solid #21262d;cursor:pointer;' + rowBg + '" onclick="showTiming(\'' + t.symbol + '\')">'
+          + '<td style="padding:5px 6px;font-weight:600">' + t.symbol + '</td>'
+          + '<td style="padding:5px 6px;text-align:center"><span style="background:' + gradeColor(t.entry_grade||'?') + ';color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700">' + (t.entry_grade||'?') + '</span></td>'
+          + '<td style="padding:5px 6px;text-align:center">' + slotStr + '</td>'
+          + '<td style="padding:5px 6px;text-align:center;font-size:10px;color:#58a6ff">' + convStr + '</td>'
+          + '<td style="padding:5px 6px;text-align:center;font-size:10px;color:#8b949e">' + (t.signal_count||'?') + '개</td>'
+          + '<td style="padding:5px 6px;text-align:right;font-weight:700;' + pnlCls + '">' + pnlSign + t.pnl_pct + '%</td>'
+          + '<td style="padding:5px 6px;text-align:right;font-weight:600;' + usdtCls + '">' + (t.pnl_usdt >= 0 ? '+$' : '-$') + Math.abs(t.pnl_usdt||0) + '</td>'
+          + '<td style="padding:5px 6px;font-size:11px;color:#8b949e">' + (t.exit_reason||'') + '</td>'
+          + '<td style="padding:5px 6px;text-align:right;font-size:11px;color:#8b949e">' + (t.hold_hours||'?') + 'h</td>'
+          + '</tr>';
+      }).join('');
+    } else {
+      document.getElementById('bt-closed-tbody').innerHTML = '<tr><td colspan="8" class="empty">청산 내역 없음</td></tr>';
+    }
+  } catch(e) {
+    console.error('backtest fetch error', e);
+  }
+}
+
+// ━━━━━━━━━━ 섹터 히트맵 ━━━━━━━━━━
+async function refreshSectorMap() {
+  const el = document.getElementById('sector-grid');
+  el.innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+  try {
+    const res = await fetch('/api/sector-heatmap');
+    const json = await res.json();
+    if (!json.ok || !json.data.length) {
+      el.innerHTML = '<div class="empty">스캔 후 자동 업데이트됩니다</div>';
+      return;
+    }
+
+    function sectorColor(avg) {
+      if (avg >= 55) return '#3fb950';
+      if (avg >= 40) return '#56d364';
+      if (avg >= 25) return '#d29922';
+      if (avg >= 12) return '#f0883e';
+      return '#f85149';
+    }
+
+    el.innerHTML = json.data.map(s => {
+      const col = sectorColor(s.avg_score);
+      const barW = Math.min(s.avg_score, 100);
+      const tBarW = Math.min(s.avg_trigger, 100);
+
+      const coinsHtml = (s.coins || []).slice(0, 5).map(c => {
+        const gb = c.grade ? '<span style="background:'+gradeColor(c.grade)+';color:#0d1117;border-radius:3px;padding:0 4px;font-size:9px;font-weight:700;margin-left:3px">'+c.grade+'</span>' : '';
+        const phEmoji = PHASE_EMOJI[c.phase] || '';
+        return '<span style="background:#21262d;border-radius:4px;padding:2px 6px;font-size:10px;cursor:pointer;white-space:nowrap" onclick="showTiming(\''+c.symbol+'\')">'+phEmoji+' '+c.symbol+gb+'</span>';
+      }).join('');
+
+      return '<div style="background:#161b22;border:1px solid #30363d;border-left:4px solid '+col+';border-radius:8px;padding:12px">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+        + '<span style="font-weight:700;font-size:14px">'+s.sector+'</span>'
+        + '<span style="background:#21262d;border-radius:10px;padding:2px 8px;font-size:11px;color:#8b949e">'+s.count+'개</span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:#8b949e;margin-bottom:4px">평균 바닥점수</div>'
+        + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+        + '<div style="flex:1;height:8px;background:#21262d;border-radius:4px;overflow:hidden"><div style="height:100%;width:'+barW+'%;background:'+col+';border-radius:4px;transition:width .5s"></div></div>'
+        + '<span style="font-size:16px;font-weight:700;color:'+col+';min-width:36px;text-align:right">'+s.avg_score+'</span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:#8b949e;margin-bottom:4px">평균 방아쇠점수</div>'
+        + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">'
+        + '<div style="flex:1;height:6px;background:#21262d;border-radius:3px;overflow:hidden"><div style="height:100%;width:'+tBarW+'%;background:#e3b341;border-radius:3px;transition:width .5s"></div></div>'
+        + '<span style="font-size:13px;font-weight:600;color:#e3b341;min-width:36px;text-align:right">'+s.avg_trigger+'</span>'
+        + '</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:4px">'+coinsHtml+'</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('sector-grid').innerHTML = '<div class="empty">로딩 실패</div>';
+  }
+}
+
+// ━━━━━━━━━━ FDV 언락 캘린더 ━━━━━━━━━━
+async function refreshUnlockCalendar() {
+  const tbody = document.getElementById('unlock-tbody');
+  tbody.innerHTML = '<tr><td colspan="7" class="empty"><span class="dot"></span><span class="dot"></span><span class="dot"></span></td></tr>';
+  try {
+    const res = await fetch('/api/unlock-calendar');
+    const json = await res.json();
+    if (!json.ok || !json.data.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">데이터 없음 — 텔레그램에서 /vc 명령어로 수집하세요</td></tr>';
+      return;
+    }
+
+    const riskBadge = {
+      high:   '<span style="background:#f8514922;color:#f85149;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600">🔴 고위험</span>',
+      medium: '<span style="background:#d2992222;color:#d29922;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600">🟡 중위험</span>',
+      low:    '<span style="background:#3fb95022;color:#3fb950;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600">🟢 저위험</span>',
+    };
+
+    const phaseNames = { bottom:'바닥', trigger:'방아쇠', pump_early:'펌핑초기', pump_mid:'펌핑중기', pump_late:'펌핑후기' };
+
+    tbody.innerHTML = json.data.map(d => {
+      const fdvRatioTxt = d.fdv_mcap_ratio > 0 ? d.fdv_mcap_ratio.toFixed(1) + 'x' : '-';
+      const fdvRatioColor = d.fdv_mcap_ratio >= 5 ? '#f85149' : d.fdv_mcap_ratio >= 2.5 ? '#d29922' : '#3fb950';
+      const hasUnlock = d.has_next_unlock
+        ? '<span style="background:#f8514922;color:#f85149;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600">⚠️ 언락예정</span>'
+        : (d.has_vesting ? '<span style="color:#d29922;font-size:10px">🔒베스팅중</span>' : '<span style="color:#8b949e;font-size:10px">—</span>');
+      const gradeBadge = d.entry_grade ? '<span style="background:'+gradeColor(d.entry_grade)+';color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700">'+d.entry_grade+'</span>' : '-';
+      // 선물 상장일 (2-8)
+      const futDate = d.futures_listing_date || '';
+      const futDays = d.futures_listing_days >= 0 ? d.futures_listing_days + '일' : '-';
+      const futColor = d.futures_listing_days >= 0 && d.futures_listing_days <= 90 ? '#f0883e' : '#8b949e';
+
+      return '<tr style="border-bottom:1px solid #21262d;cursor:pointer" onmouseover="this.style.background=\'#21262d\'" onmouseout="this.style.background=\'\'" onclick="showCoinDetail(\''+d.symbol+'\')">'
+        + '<td style="padding:8px 6px"><span style="font-weight:700;color:#e6edf3">'+d.symbol+'</span><br><span style="font-size:10px;color:#8b949e">'+d.category+'</span></td>'
+        + '<td style="padding:8px 6px;text-align:center">'+riskBadge[d.risk]+'</td>'
+        + '<td style="padding:8px 6px;text-align:right;font-size:14px;font-weight:700;color:'+fdvRatioColor+'">'+fdvRatioTxt+'</td>'
+        + '<td style="padding:8px 6px;text-align:center">'+hasUnlock+'</td>'
+        + '<td style="padding:8px 6px;text-align:right;font-size:11px;color:#8b949e">'+(futDate||'—')+'</td>'
+        + '<td style="padding:8px 6px;text-align:right;font-size:12px;font-weight:600;color:'+futColor+'">'+futDays+'</td>'
+        + '<td style="padding:8px 6px;text-align:center">'+gradeBadge+'</td>'
+        + '<td style="padding:8px 6px;font-size:11px;color:#8b949e">'+(d.phase ? (PHASE_EMOJI[d.phase]||'')+' '+(phaseNames[d.phase]||d.phase) : '—')+'</td>'
+        + '</tr>';
+    }).join('');
+  } catch(e) {
+    document.getElementById('unlock-tbody').innerHTML = '<tr><td colspan="7" class="empty">로딩 실패</td></tr>';
+  }
+}
+
+// ━━━━━━━━━━ 레이더 TOP3 (메인화면 ROW 3) ━━━━━━━━━━
+async function refreshRadarTop3() {
+  const el = document.getElementById('radar-top3-cards');
+  if (!el) return;
+  try {
+    const res = await fetch('/api/radar');
+    const json = await res.json();
+    if (!json.ok || !json.data || !json.data.length) {
+      el.innerHTML = '<div class="empty">스캔 후 자동 업데이트</div>';
+      return;
+    }
+    const top3 = json.data.slice(0, 3);
+    const medals = ['🥇', '🥈', '🥉'];
+    el.innerHTML = top3.map((c, i) => {
+      const sc = c.signal_count || 0;
+      const barColor = sc >= 9 ? '#f0883e' : sc >= 6 ? '#3fb950' : sc >= 3 ? '#d29922' : '#58a6ff';
+      const phEmoji = PHASE_EMOJI[c.phase] || '';
+      const phName  = PHASE_NAMES[c.phase]  || c.phase || '';
+      const gradeBadge = c.entry_grade
+        ? '<span style="background:'+gradeColor(c.entry_grade)+';color:#0d1117;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;margin-left:3px">'+c.entry_grade+'</span>'
+        : '';
+      const topSigs = (c.active_signals || []).slice(0, 3).join(' ');
+      return '<div class="radar-mini-card" style="border-left:3px solid '+barColor+'" onclick="showCoinDetail(\''+c.symbol+'\')">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'
+        + '<div><span style="font-size:15px;font-weight:700">'+medals[i]+' '+c.symbol+'</span>'+gradeBadge+'</div>'
+        + '<span style="font-size:16px;font-weight:700;color:'+barColor+'">'+sc+'/14</span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:#8b949e;margin-bottom:4px">'+phEmoji+' '+phName+' · 총점 '+c.score+'</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:2px">'
+        + (c.active_signals || []).slice(0, 4).map(s => '<span style="background:#21262d;border-radius:3px;padding:1px 4px;font-size:10px">'+s+'</span>').join('')
+        + '</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {
+    el.innerHTML = '<div class="empty">-</div>';
+  }
+}
+
+// ━━━━━━━━━━ 종합 레이더 ━━━━━━━━━━
+async function refreshRadar() {
+  const el = document.getElementById('radar-grid');
+  el.innerHTML = '<div class="loading"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+  try {
+    const res = await fetch('/api/radar');
+    const json = await res.json();
+    if (!json.ok || !json.data || !json.data.length) {
+      el.innerHTML = '<div class="empty">데이터 없음 — 스캔 후 자동 업데이트 (신호 겹침 최소 1개 이상 코인부터 표시)</div>';
+      return;
+    }
+
+    el.innerHTML = json.data.map((c, idx) => {
+      const phEmoji = PHASE_EMOJI[c.phase] || '';
+      const phName  = PHASE_NAMES[c.phase]  || c.phase || '';
+      const sc = c.signal_count || 0;
+      const barColor = sc >= 9 ? '#f0883e' : sc >= 6 ? '#3fb950' : sc >= 3 ? '#d29922' : '#58a6ff';
+      const barW = Math.min(Math.round(sc / 14 * 100), 100);
+      const rank = idx + 1;
+      const rankColor = rank === 1 ? '#ffd700' : rank === 2 ? '#c0c0c0' : rank === 3 ? '#cd7f32' : '#8b949e';
+      const gradeBadge = c.entry_grade
+        ? '<span style="background:'+gradeColor(c.entry_grade)+';color:#0d1117;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px">'+c.entry_grade+'</span>'
+        : '';
+      const activeSigs = (c.active_signals || []).map(s =>
+        '<span style="background:#21262d;border-radius:4px;padding:2px 5px;font-size:10px;color:#e6edf3">'+s+'</span>'
+      ).join('');
+      const alphaBadge = c.is_alpha
+        ? '<span style="background:#f0883e;color:#0d1117;border-radius:4px;padding:1px 5px;font-size:10px;margin-left:3px">🔶Alpha</span>'
+        : '';
+      const leadBadge = c.lead_signal
+        ? '<div style="font-size:10px;color:#56d364;margin-top:2px">'+c.lead_signal+'</div>'
+        : '';
+
+      return '<div style="background:#161b22;border:1px solid #30363d;border-left:4px solid '+barColor+';border-radius:8px;padding:12px;cursor:pointer;display:flex;gap:12px;align-items:flex-start" onclick="showCoinDetail(\''+c.symbol+'\')">'
+        + '<div style="font-size:22px;font-weight:800;color:'+rankColor+';min-width:28px;text-align:center;padding-top:2px">'+(rank <= 3 ? ['🥇','🥈','🥉'][rank-1] : rank)+'</div>'
+        + '<div style="flex:1;min-width:0">'
+        + '<div style="display:flex;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px">'
+        + '<span style="font-size:15px;font-weight:700">'+c.symbol+'</span>'
+        + gradeBadge + alphaBadge
+        + '<span style="background:'+barColor+'22;color:'+barColor+';border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;margin-left:2px">'+phEmoji+' '+phName+'</span>'
+        + '</div>'
+        + leadBadge
+        + '<div style="display:flex;align-items:center;gap:8px;margin:6px 0">'
+        + '<div style="flex:1;height:8px;background:#21262d;border-radius:4px;overflow:hidden">'
+        +   '<div style="height:100%;width:'+barW+'%;background:'+barColor+';border-radius:4px;transition:width .5s"></div>'
+        + '</div>'
+        + '<span style="font-size:15px;font-weight:700;color:'+barColor+';min-width:44px;text-align:right">'+sc+'/14</span>'
+        + '</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:3px">' + activeSigs + '</div>'
+        + '</div>'
+        + '<div style="text-align:right;font-size:11px;color:#8b949e;white-space:nowrap;flex-shrink:0">'
+        + '<div style="font-size:13px;font-weight:600;color:#e6edf3">$' + (c.price || '-') + '</div>'
+        + '<div style="margin-top:2px">총점 <b>' + (c.score || 0) + '</b></div>'
+        + '<div>방아쇠 ' + (c.trigger_score || 0) + '</div>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+  } catch(e) {
+    el.innerHTML = '<div class="empty">로딩 실패: ' + e + '</div>';
+  }
+}
+
+// 초기 로드 (refresh 먼저 → 상태 캐시 → 백테스트 PnL 표시 가능)
+refreshPrices();
+refresh().then(() => {
+  refreshBacktest();  // 상태 캐시 완료 후 백테스트 로드
+});
+refreshOnchainDashboard();
+refreshSmartMoney();
+refreshWhaleFeed();
+refreshVcDashboard();
+refreshSectorMap();
+refreshUnlockCalendar();
+refreshRadar();
+refreshRadarTop3();
+refreshGainersLosers();
+refreshEntryTab();
+refreshBriefingCard();
+refreshNewsPreview();
+setInterval(refreshPrices, 60000);
+setInterval(async () => { await refresh(); refreshBacktest(); }, 60000);
+setInterval(refreshSocialTrending, 300000);
+setInterval(refreshRadar, 60000);
+setInterval(refreshRadarTop3, 60000);
+setInterval(refreshOnchainDashboard, 30000);
+setInterval(refreshSmartMoney, 120000);
+setInterval(refreshWhaleFeed, 30000);
+setInterval(refreshVcDashboard, 120000);
+setInterval(refreshSectorMap, 60000);
+setInterval(refreshUnlockCalendar, 300000);
+setInterval(refreshGainersLosers, 120000);
+setInterval(refreshEntryTab, 120000);
+setInterval(refreshBriefingCard, 600000); // 10분마다 갱신 확인
+setInterval(refreshNewsPreview, 1800000); // 30분마다 뉴스 미리보기 갱신
+</script>
+</body>
+</html>

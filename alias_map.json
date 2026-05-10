@@ -1,0 +1,13 @@
+{
+  "SPORTFUN": {
+    "symbol": "SPORTFUN",
+    "name": "Sport.fun",
+    "cg_id": "football-fun",
+    "cmc_slug": "",
+    "contract": "0x16ee7ecac70d1028e7712751e2ee6ba808a7dd92",
+    "chain_id": "8453",
+    "arkham_name": "sport.fun",
+    "cr_slug": "sport-fun",
+    "cr_ticker": "FUN"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "blacklist": [
+    "AIA",
+    "BULLA",
+    "B2",
+    "LIGHT",
+    "BEAT",
+    "AIOT",
+    "POWER",
+    "我踏马来了",
+    "龙虾"
+  ],
+  "whitelist": [
+    "BILL"
+  ],
+  "sector_override": {}
+}
